@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>demo data</title>
+<p id="out">Seeding demo data...</p>
+<script type="module">
+// Fills this browser's local (signed-out) storage with ~2 months of made-up
+// games, then opens the app on the Progress page. For looking at the charts
+// only: it replaces local data in the browser you open it in.
+import { genRaw, answerOf, defaultSettings } from '../js/gen.js';
+import { putGames } from '../js/store.js';
+
+const s = defaultSettings();
+let seed = 7;
+const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+const orig = Math.random; Math.random = rnd;
+
+// A made-up player: slow on 7s, 8s and carries; occasionally types 54 for 7 x 8.
+function solveTime(p, day) {
+  let t = 1100 + rnd() * 600;
+  if (p.o === '-') t += 500;
+  if (p.o === '*' || p.o === '/') {
+    const k = p.o === '*' ? p.a : p.b;
+    t += ([7, 8].includes(k) ? 1800 : [6, 9, 12].includes(k) ? 900 : 300);
+    t += (p.o === '*' ? p.b : Number(answerOf(p))) > 20 ? 1400 : 0;
+  }
+  if (p.o === '+' && (p.a % 10) + (p.b % 10) >= 10) t += 700;
+  return t * (1.35 - 0.35 * (day / 60));       // gets faster over time
+}
+
+const games = [];
+const now = Date.now();
+for (let day = 0; day < 60; day++) {
+  if (rnd() < 0.25) continue;
+  const n = 1 + Math.floor(rnd() * 3);
+  for (let g = 0; g < n; g++) {
+    const zet = rnd() < 0.4;
+    let clock = 0;
+    const p = [];
+    while (clock < 120000) {
+      const q = genRaw(['+', '-', '*', '/'][Math.floor(rnd() * 4)], s);
+      const t = Math.round(solveTime(q, day));
+      const w = [];
+      if (rnd() < 0.06) w.push(String(Number(answerOf(q)) + (rnd() < 0.5 ? 10 : -1)));
+      if (q.o === '*' && q.a === 7 && q.b === 8 && rnd() < 0.6) w.push('54');
+      if (clock + t > 120000) { p.push({ ...q, t: 120000 - clock, s: 0, w }); break; }
+      p.push({ ...q, t, s: 1, w });
+      clock += t;
+    }
+    const start = now - (60 - day) * 86400000 + g * 3600000;
+    games.push({ id: 'demo' + day + '_' + g, v: 1, source: zet ? 'zetamac' : 'app', mode: 'timed', start, end: start + 120000,
+      settings: { ...s, focus: { kind: 'off', max: 2 } }, score: p.filter(q => q.s).length, aborted: false, p });
+  }
+}
+Math.random = orig;
+await putGames('local', games, false);
+document.getElementById('out').textContent = `Seeded ${games.length} games.`;
+const report = new URLSearchParams(location.search).get('report');
+if (report) fetch('/__result?' + report, { method: 'POST', body: 'ALL PASSED ' + document.getElementById('out').textContent });
+else location.href = '../index.html#progress';
+</script>

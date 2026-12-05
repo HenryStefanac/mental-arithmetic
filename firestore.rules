@@ -1,0 +1,30 @@
+rules_version = '2';
+
+// Each signed-in person can read and write only their own documents:
+//   users/{uid}              account document (preferences, erase counter)
+//   users/{uid}/games/{id}   one document per finished game
+// Nobody else (including people who aren't signed in) can read or change them.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    match /users/{uid} {
+      allow read, write: if isOwner(uid);
+
+      match /games/{gameId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && request.resource.data.id == gameId
+          && request.resource.data.p is list
+          && request.resource.data.p.size() <= 20000;
+      }
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

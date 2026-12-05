@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>e2e</title>
+<pre id="out">running</pre>
+<iframe id="app" style="width:1100px;height:900px"></iframe>
+<script type="module">
+// Drives the real app in an iframe. Uses a throwaway IndexedDB state: clears it first.
+const results = [];
+const ok = (c, name) => results.push((c ? 'PASS ' : 'FAIL ') + name);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const until = async (fn, ms = 8000) => { const t0 = performance.now(); while (performance.now() - t0 < ms) { const v = fn(); if (v) return v; await sleep(20); } return null; };
+const done = () => {
+  const failed = results.filter(x => x.startsWith('FAIL')).length;
+  document.getElementById('out').textContent = (failed ? `FAILED ${failed}` : 'ALL PASSED') + ` (${results.length} checks)\n` + results.join('\n');
+  document.title = failed ? 'FAIL' : 'PASS';
+  const report = new URLSearchParams(location.search).get('report');
+  if (report) fetch('/__result?' + report, { method: 'POST', body: document.getElementById('out').textContent });
+  };
+
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('mental-arithmetic'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.removeItem('ma.prefs');
+
+  const fr = document.getElementById('app');
+  fr.src = '../index.html';
+  await new Promise(r => fr.onload = r);
+  const w = fr.contentWindow, d = fr.contentDocument;
+  const $ = s => d.querySelector(s);
+  await until(() => $('#ops input') && $('.ranges input'));
+
+  ok($('#preset').classList.contains('on'), 'Zetamac defaults pill is on for default settings');
+  ok($('#account').textContent.includes('Saved in this browser'), 'local-only mode without Firebase config');
+
+  // Short timed game: 3 seconds, multiplication only.
+  const setVal = (el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', { bubbles: true })); };
+  setVal($('#duration'), '5');
+  ok(!$('#preset').classList.contains('on'), 'changing duration turns the pill off');
+  // Values stay after the pill turns off.
+  ok($('.ranges[data-range="mul"] input[data-i="1"]').value === '12', 'Zetamac ranges stay after leaving defaults');
+  $('#preset').click();
+  ok($('#preset').classList.contains('on') && $('#duration').value === '120', 'pill restores defaults');
+  setVal($('#duration'), '5');
+  // Multiplication only, so the heatmap (which opens on x) has data.
+  for (const op of ['+', '-', '/']) { const c = $(`#ops input[value="${op}"]`); c.checked = false; c.dispatchEvent(new w.Event('change')); }
+  ok(!$('#preset').classList.contains('on'), 'unchecking operations leaves Zetamac defaults');
+
+  $('#start').click();
+  await until(() => !$('#v-game').hidden);
+  const inp = $('#g-answer');
+  const type = async str => { for (let i = 1; i <= str.length; i++) { setVal(inp, str.slice(0, i)); await sleep(5); } };
+  const back = async n => { for (let i = 0; i < n; i++) { setVal(inp, inp.value.slice(0, -1)); await sleep(5); } };
+  const answer = () => {
+    const t = $('#g-problem').textContent.replace('×', '*').replace('÷', '/').replace('−', '-');
+    const [a, op, b] = t.split(' ');
+    return String(op === '+' ? +a + +b : op === '-' ? a - b : op === '*' ? a * b : a / b);
+  };
+  // First problem: type a wrong value, delete it, then the right one.
+  const first = $('#g-problem').textContent;
+  await type('0000'); await back(4); await type(answer());
+  ok($('#g-problem').textContent !== first || $('#g-score').textContent === 'Score 1', 'correct answer advances automatically');
+  let solved = 1;
+  while (!$('#v-game').hidden && solved < 6) { await type(answer()); solved++; await sleep(30); }
+  // Leave one typed-but-wrong value when time runs out.
+  if (!$('#v-game').hidden) await type('1');
+  await until(() => !$('#v-results').hidden, 10000);
+  ok(!$('#v-results').hidden, 'timed game ends on its own');
+  ok(/Score \d+/.test($('#r-title').textContent), 'results show a score: ' + $('#r-title').textContent);
+  ok($('#r-mistakes').textContent.includes('0000'), 'wrong entry 0000 is listed');
+  ok($('#r-mistakes').textContent.includes('unsolved'), 'time-out problem listed as unsolved');
+
+  // Progress view renders.
+  d.querySelector('nav button[data-nav="progress"]').click();
+  await until(() => !$('#v-progress').hidden);
+  await sleep(100);
+  ok($('#p-cal svg rect'), 'activity calendar drawn');
+  ok($('#p-stats').textContent.includes('Games'), 'summary tiles drawn');
+  ok($('#hm-grid canvas'), 'exact multiplication heatmap drawn');
+  ok($('#hm-weak table'), 'weakest problems table drawn');
+  d.querySelector('#hm-view button[data-v="digits"]').click();
+  await sleep(50);
+  ok($('#hm-sum svg'), 'digit-step summaries drawn');
+  d.querySelector('#hm-metric button[data-v="mistakes"]').click();
+  d.querySelector('#hm-mist button[data-v="count"]').click();
+  await sleep(50);
+  ok($('#hm-est').disabled, 'estimates are off for counts');
+  ok($('#p-table table'), 'by-difficulty table drawn');
+
+  // Userscript hand-off: a fake Zetamac game arrives by postMessage.
+  const acks = [];
+  w.addEventListener('message', e => { if (e.data && e.data.source === 'ma-app' && e.data.type === 'ack') acks.push(...e.data.ids); });
+  const zg = { id: 'ztest1', v: 1, source: 'zetamac', mode: 'timed', start: Date.now() - 130000, end: Date.now() - 10000,
+    settings: { ops: ['+', '-', '*', '/'], add: [2, 100, 2, 100], mul: [2, 12, 2, 100], mode: 'timed', duration: 120, focus: { kind: 'off', max: 5 } },
+    p: [{ o: '+', a: 12, b: 30, t: 1500, s: 1, w: [] }, { o: '*', a: 7, b: 8, t: 2500, s: 1, w: ['54'] }, { o: '/', a: 56, b: 7, t: 3000, s: 0, w: [] }] };
+  w.postMessage({ source: 'ma-userscript', type: 'games', version: '1.0.0', games: [zg, { id: 'bad id!', p: 'nope' }] }, w.location.origin);
+  await until(() => acks.includes('ztest1'));
+  ok(acks.includes('ztest1'), 'app acknowledges delivered Zetamac game');
+  await sleep(100);
+  ok($('#logger-status').textContent.includes('installed'), 'logger shown as installed');
+  ok([...$('#sc-cfg').options].some(o => o.textContent.startsWith('Zetamac defaults') && o.textContent.includes('(1)')), 'Zetamac game appears in score chart options');
+  // Delivering the same game again doesn't duplicate it.
+  w.postMessage({ source: 'ma-userscript', type: 'games', version: '1.0.0', games: [zg] }, w.location.origin);
+  await sleep(300);
+  ok([...$('#sc-cfg').options].some(o => o.textContent.includes('(1)')), 'duplicate delivery ignored');
+
+  // Count mode with focus on.
+  d.querySelector('nav button[data-nav="practice"]').click();
+  d.querySelector('#mode button[data-mode="count"]').click();
+  setVal($('#count'), '3');
+  d.querySelector('#focus-kind button[data-kind="speed"]').click();
+  await sleep(250);
+  ok($('#focus-hint').textContent.length > 0, 'focus hint: ' + $('#focus-hint').textContent);
+  $('#start').click();
+  await until(() => !$('#v-game').hidden);
+  for (let i = 0; i < 3 && !$('#v-game').hidden; i++) { await type(answer()); await sleep(20); }
+  await until(() => !$('#v-results').hidden);
+  ok($('#r-title').textContent.startsWith('3 / 3'), 'count game: ' + $('#r-title').textContent);
+
+  // Export contains the games.
+  const games = await new Promise(r => { const q = indexedDB.open('mental-arithmetic'); q.onsuccess = () => { const t = q.result.transaction('games').objectStore('games').getAll(); t.onsuccess = () => r(t.result); }; });
+  ok(games.length === 3, `3 games stored (got ${games.length})`);
+  const z = games.find(g => g.id === 'local/ztest1' || g.k === 'local/ztest1');
+  ok(z && z.game.source === 'zetamac' && z.synced === 0, 'Zetamac game stored as not yet uploaded');
+} catch (e) {
+  results.push('FAIL exception: ' + e.stack);
+}
+done();
+</script>

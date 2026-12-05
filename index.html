@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mental Arithmetic</title>
+<meta name="description" content="Timed arithmetic practice with per-problem speed and mistake heatmaps.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/style.css">
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">Mental Arithmetic</div>
+  <nav>
+    <button type="button" data-nav="practice" class="on">Practice</button>
+    <button type="button" data-nav="progress">Progress</button>
+  </nav>
+  <div id="account" class="account"></div>
+</header>
+
+<main>
+  <!-- ================= SETUP ================= -->
+  <section id="v-setup">
+    <div class="block first">
+      <div class="row between">
+        <h2>Settings</h2>
+        <button type="button" id="preset" class="pill" title="All four operations, Zetamac's default ranges, 120 seconds">Zetamac defaults</button>
+      </div>
+    </div>
+
+    <div class="block">
+      <h3>Operations</h3>
+      <div class="ops" id="ops">
+        <label><input type="checkbox" value="+"><span class="sym">+</span>Addition</label>
+        <label><input type="checkbox" value="-"><span class="sym">&minus;</span>Subtraction</label>
+        <label><input type="checkbox" value="*"><span class="sym">&times;</span>Multiplication</label>
+        <label><input type="checkbox" value="/"><span class="sym">&divide;</span>Division</label>
+      </div>
+    </div>
+
+    <div class="block">
+      <h3>Addition range</h3>
+      <p class="note">Subtraction uses the same range: (a + b) &minus; a.</p>
+      <div class="ranges" data-range="add"></div>
+    </div>
+
+    <div class="block">
+      <h3>Multiplication range</h3>
+      <p class="note">Division uses the same range: (a &times; b) &divide; a.</p>
+      <div class="ranges" data-range="mul"></div>
+    </div>
+
+    <div class="block">
+      <h3>Length</h3>
+      <div class="row">
+        <div class="seg" id="mode">
+          <button type="button" data-mode="timed">Timed</button>
+          <button type="button" data-mode="count">Number of problems</button>
+        </div>
+      </div>
+      <div class="row" id="len-timed">
+        <input type="number" id="duration" min="5" max="3600" step="1"> <span class="unit">seconds</span>
+        <span class="quick" data-for="duration"><button type="button">30</button><button type="button">60</button><button type="button">120</button><button type="button">300</button><button type="button">600</button></span>
+      </div>
+      <div class="row" id="len-count" hidden>
+        <input type="number" id="count" min="1" max="999" step="1"> <span class="unit">problems</span>
+        <span class="quick" data-for="count"><button type="button">10</button><button type="button">20</button><button type="button">50</button><button type="button">100</button></span>
+      </div>
+    </div>
+
+    <div class="block">
+      <h3>Focus</h3>
+      <p class="note">Practice only the problems rated at or below a level on your heatmaps. 1 is your worst 20% of problems in each operation, 5 your best 20%.</p>
+      <div class="row">
+        <div class="seg" id="focus-kind">
+          <button type="button" data-kind="off">Off</button>
+          <button type="button" data-kind="speed">Speed</button>
+          <button type="button" data-kind="mistakes">Mistakes</button>
+          <button type="button" data-kind="any">Either</button>
+        </div>
+        <span class="unit" id="focus-max-label">rated</span>
+        <div class="seg" id="focus-max">
+          <button type="button" data-max="1">1</button><button type="button" data-max="2">2</button><button type="button" data-max="3">3</button><button type="button" data-max="4">4</button><button type="button" data-max="5">5</button>
+        </div>
+        <span class="unit" id="focus-max-tail">or below</span>
+      </div>
+      <p class="note" id="focus-hint"></p>
+    </div>
+
+    <div class="block">
+      <div class="row">
+        <button type="button" id="start" class="primary">Start</button>
+        <span class="warn" id="setup-warn"></span>
+      </div>
+    </div>
+
+    <div class="block">
+      <h3>Real Zetamac</h3>
+      <p class="note">With the Zetamac logger userscript installed, games you play on the Zetamac site are recorded with the same detail (times, wrong entries) and appear here when you come back to this tab.</p>
+      <div class="row">
+        <a class="button" id="play-zetamac" href="https://arithmetic.zetamac.com/game?key=a7220a92" target="_blank" rel="noopener">Play Zetamac (defaults)</a>
+        <span class="note" id="logger-status"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= GAME ================= -->
+  <section id="v-game" hidden>
+    <div class="gamebar">
+      <span id="g-score">Score 0</span>
+      <span id="g-clock">0:00</span>
+    </div>
+    <div class="stage">
+      <div id="g-problem" class="problem">&nbsp;</div>
+      <input id="g-answer" class="answer" type="text" inputmode="numeric" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Answer">
+      <div id="g-note" class="note"></div>
+    </div>
+    <div class="gamefoot"><button type="button" id="g-end" class="link">End game (Esc)</button></div>
+  </section>
+
+  <!-- ================= RESULTS ================= -->
+  <section id="v-results" hidden>
+    <div class="block first">
+      <h2 id="r-title">Score</h2>
+      <p class="note" id="r-sub"></p>
+      <div class="stats" id="r-stats"></div>
+    </div>
+    <div class="block" id="r-mistakes-block">
+      <h3>Wrong entries</h3>
+      <div id="r-mistakes"></div>
+    </div>
+    <div class="block">
+      <h3>Slowest problems</h3>
+      <div id="r-slow"></div>
+    </div>
+    <div class="block">
+      <div class="row">
+        <button type="button" id="r-again" class="primary">Play again</button>
+        <button type="button" id="r-setup">Change settings</button>
+        <button type="button" id="r-progress">Progress</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= PROGRESS ================= -->
+  <section id="v-progress" hidden>
+    <div class="block first">
+      <h2>Progress</h2>
+      <div class="stats" id="p-stats"></div>
+    </div>
+
+    <div class="block">
+      <h3>Activity</h3>
+      <div class="scrollx" id="p-cal"></div>
+      <div class="legend">Fewer <i class="sw a0"></i><i class="sw a1"></i><i class="sw a2"></i><i class="sw a3"></i><i class="sw a4"></i> More problems</div>
+    </div>
+
+    <div class="block">
+      <h3>Timed game scores</h3>
+      <div class="filters">
+        <label>Settings <select id="sc-cfg"></select></label>
+        <label>Source <select id="sc-src"><option value="all">All</option><option value="app">This trainer</option><option value="zetamac">Zetamac site</option></select></label>
+      </div>
+      <div id="sc-chart"></div>
+      <div id="sc-legend"></div>
+    </div>
+
+    <div class="block">
+      <h3>Problem heatmaps</h3>
+      <div class="filters">
+        <div><span class="flabel">Operation</span><div class="seg" id="hm-op"><button type="button" data-v="+">+</button><button type="button" data-v="-">&minus;</button><button type="button" data-v="*">&times;</button><button type="button" data-v="/">&divide;</button></div></div>
+        <div><span class="flabel">Measure</span><div class="seg" id="hm-metric"><button type="button" data-v="speed">Speed</button><button type="button" data-v="mistakes">Mistakes</button></div></div>
+        <div id="hm-mist-wrap"><span class="flabel">Mistakes as</span><div class="seg" id="hm-mist"><button type="button" data-v="rate">Rate</button><button type="button" data-v="count">Count</button></div></div>
+        <div><span class="flabel">View</span><div class="seg" id="hm-view"><button type="button" data-v="exact">Every problem</button><button type="button" data-v="digits">Digit steps</button></div></div>
+        <div><span class="flabel">Source</span><div class="seg" id="hm-src"><button type="button" data-v="all">All</button><button type="button" data-v="app">Trainer</button><button type="button" data-v="zetamac">Zetamac</button></div></div>
+      </div>
+      <div class="filters">
+        <div><span class="flabel">Window</span>
+          <div class="row tight"><div class="seg" id="w-window"><button type="button" data-v="all">All time</button><button type="button" data-v="days">Last</button></div><input type="number" id="w-days" min="1" max="3650"> <span class="unit">days</span></div></div>
+        <div><span class="flabel">Weighting</span>
+          <div class="row tight"><div class="seg" id="w-ewa"><button type="button" data-v="off">Off</button><button type="button" data-v="on">EWA</button></div><span class="unit">half-life</span><input type="number" id="w-half" min="0.25" max="3650" step="0.25"> <span class="unit">days</span></div></div>
+        <label class="check"><input type="checkbox" id="hm-est"> Fill gaps with estimates</label>
+      </div>
+      <p class="note">The window, weighting and mistakes setting here also decide the ratings Focus practice uses.</p>
+      <div class="legend" id="hm-legend">Worst <i class="sw r1"></i><i class="sw r2"></i><i class="sw r3"></i><i class="sw r4"></i><i class="sw r5"></i> Best <span class="sep"></span><span class="estkey"><i class="sw r3 est"></i> estimated</span><span><i class="sw empty"></i> no data</span></div>
+      <p class="note" id="hm-caption"></p>
+      <div class="scrollx" id="hm-grid"></div>
+      <div class="summaries" id="hm-sum"></div>
+      <h3 class="sub">Weakest problems</h3>
+      <div id="hm-weak"></div>
+    </div>
+
+    <div class="block">
+      <h3>Speed over time</h3>
+      <div class="filters">
+        <label>Operation <select id="sp-op"><option value="all">All</option><option value="+">Addition</option><option value="-">Subtraction</option><option value="*">Multiplication</option><option value="/">Division</option></select></label>
+      </div>
+      <p class="note">Average seconds per solved problem in each game.</p>
+      <div id="sp-chart"></div>
+    </div>
+
+    <div class="block">
+      <h3>By difficulty</h3>
+      <div id="p-table"></div>
+    </div>
+
+    <div class="block">
+      <h3>Your data</h3>
+      <p class="note" id="d-status"></p>
+      <div class="row">
+        <button type="button" id="d-export">Export backup</button>
+        <button type="button" id="d-import">Import backup</button>
+        <input type="file" id="d-file" accept="application/json,.json" hidden>
+        <button type="button" id="d-erase" class="danger">Erase all data</button>
+      </div>
+    </div>
+  </section>
+</main>
+<div id="toast" class="toast" hidden></div>
+</body>
+</html>

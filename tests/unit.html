@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>unit tests</title>
+<pre id="out">running</pre>
+<script type="module">
+import { genRaw, pairOf, fromPair, answerOf, nextProblem, newTracker, track, finishTracker, isZetamacDefault, defaultSettings, ZETAMAC } from '../js/gen.js';
+import { flatten, weigher, buildModel, ratingScale, population, rater, focusFilter, features, summaries, streaks } from '../js/stats.js';
+
+const results = [];
+const ok = (cond, name) => results.push((cond ? 'PASS ' : 'FAIL ') + name);
+const eq = (a, b, name) => ok(JSON.stringify(a) === JSON.stringify(b), `${name} (got ${JSON.stringify(a)}, want ${JSON.stringify(b)})`);
+
+// --- generation matches Zetamac ---
+const s = defaultSettings();
+let bad = 0;
+for (let i = 0; i < 20000; i++) {
+  for (const o of ['+', '-', '*', '/']) {
+    const p = genRaw(o, s);
+    const [x, y] = pairOf(p);
+    const ans = Number(answerOf(p));
+    if (o === '+' && !(x >= 2 && x <= 100 && y >= 2 && y <= 100 && ans === x + y)) bad++;
+    if (o === '-' && !(x >= 2 && x <= 100 && y >= 2 && y <= 100 && p.a === x + y && p.b === x && ans === y)) bad++;
+    if (o === '*' && !(x >= 2 && x <= 12 && y >= 2 && y <= 100 && ans === x * y)) bad++;
+    if (o === '/' && !(x >= 2 && x <= 12 && y >= 2 && y <= 100 && p.a === x * y && p.b === x && ans === y)) bad++;
+    const back = fromPair(o, x, y);
+    if (back.a !== p.a || back.b !== p.b) bad++;
+  }
+}
+eq(bad, 0, 'generated problems stay in Zetamac ranges and round-trip through pairs');
+
+// ranges are inclusive at both ends
+const seen = new Set();
+for (let i = 0; i < 40000; i++) { const p = genRaw('*', s); seen.add(p.a); }
+ok(seen.has(2) && seen.has(12) && !seen.has(1) && !seen.has(13), 'multiplier covers 2..12 inclusive');
+
+// big custom ranges stay exact
+const big = { ...s, mul: [9999999999, 9999999999, 9999999999, 9999999999] };
+const pb = genRaw('*', big);
+eq(answerOf(pb), '99999999980000000001', '10-digit x 10-digit answer is exact');
+const pd = genRaw('/', big);
+eq(answerOf(pd), '9999999999', 'huge division answer is exact');
+
+eq(isZetamacDefault(defaultSettings()), true, 'defaults are Zetamac defaults');
+eq(isZetamacDefault({ ...defaultSettings(), duration: 60 }), false, '60 s is not Zetamac default');
+eq(isZetamacDefault({ ...defaultSettings(), focus: { kind: 'speed', max: 2 } }), false, 'focus on is not Zetamac default');
+
+// --- wrong-entry rule ---
+function typeSeq(seq) { const t = newTracker(); for (const v of seq) track(t, v); return t; }
+eq(typeSeq(['3', '36', '3', '', '1', '12']).wrongs, ['36'], '6+6: 36, backspace twice, 12 -> one wrong "36"');
+eq(typeSeq(['1', '', '1', '12']).wrongs, ['1'], 'any backspace counts, even a correct prefix');
+eq(typeSeq(['3', '36', '3', '35', '3', '', '1', '12']).wrongs, ['36', '35'], 'two separate wrong answers');
+eq(typeSeq(['1', '12']).wrongs, [], 'clean answer has no wrongs');
+eq(typeSeq(['3', '36', '5']).wrongs, ['36'], 'select-all and retype counts as a deletion');
+let t = typeSeq(['3', '36']); finishTracker(t); eq(t.wrongs, ['36'], 'typed value at time-out is wrong');
+t = typeSeq(['3', '36', '3']); finishTracker(t); eq(t.wrongs, ['36'], 'mid-deletion remnant at time-out not double counted');
+t = typeSeq([]); finishTracker(t); eq(t.wrongs, [], 'empty box at time-out adds nothing');
+
+// --- features ---
+eq(features('+', 47, 38).slice(0, 2), ['+c0:780', '+c1:431'], 'addition column facts carry the carry');
+eq(features('-', 47, 38).slice(0, 2), ['-c0:570', '-c1:841'], 'subtraction column facts carry the borrow (85 - 47)');
+eq(features('*', 7, 86).slice(0, 2), ['*f:7x6@0', '*f:7x8@1'], 'multiplication digit facts');
+
+// --- weighting ---
+const now = Date.UTC(2026, 11, 5);
+const w1 = weigher({ window: 'all', ewa: true, half: 7 }, now);
+ok(Math.abs(w1(now - 7 * 86400000) - 0.5) < 1e-9, 'EWA half-life 7 days halves weight at 7 days');
+const w2 = weigher({ window: 30, ewa: false, half: 7 }, now);
+ok(w2(now - 31 * 86400000) === 0 && w2(now - 29 * 86400000) === 1, '30-day window cuts off older attempts');
+
+// --- ratings ---
+const tied = ratingScale([...Array(90).fill(1), 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+eq([tied(1), tied(14)], [3, 1], 'a big tied group rates in the middle, not best');
+const sc = ratingScale([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+eq([sc(1), sc(3), sc(5), sc(7), sc(10)], [5, 4, 3, 2, 1], 'quintile ratings, lower value = better');
+
+// --- model: a slow fact shows up and spreads to similar problems ---
+function fakeGame(problems, start) {
+  return { id: 'g' + start, source: 'app', start, p: problems.map(([o, a, b, t, w]) => ({ o, a, b, t, s: 1, w: w || [] })) };
+}
+const gs = [];
+for (let d = 0; d < 20; d++) {
+  const ps = [];
+  for (let k = 2; k <= 12; k++) for (const y of [6, 8, 23, 47]) ps.push(['*', k, y, k === 7 ? 4000 : 1200]);
+  ps.push(['*', 8, 7, 1000, ['54', '58']]);
+  gs.push(fakeGame(ps, now - d * 86400000));
+}
+const atts = flatten(gs);
+const wf = weigher({ window: 'all', ewa: false }, now);
+const r = rater(atts, '*', 'speed', wf, s);
+ok(r.rate(7, 6) === 1 && r.rate(7, 77) <= 2, 'slow 7s row rated worst, and unseen 7 x 77 estimated slow');
+ok(r.rate(3, 6) >= 4, 'fast fact rated well');
+const rm = rater(atts, '*', 'rate', wf, s);
+ok(rm.rate(8, 7) === 1, 'problem with repeated wrong entries rated worst on mistakes');
+eq([...rm.model.own.get('8|7').wrongs.entries()], [['54', 20], ['58', 20]], 'wrong values are counted per problem');
+
+// --- focus filter ---
+const fs = { ...s, ops: ['*'], focus: { kind: 'speed', max: 1 } };
+const pred = focusFilter(atts, fs, { window: 'all', ewa: false }, 'rate');
+let sevens = 0, n = 0;
+for (let i = 0; i < 300; i++) { const { p } = nextProblem(fs, pred); n++; if (p.a === 7) sevens++; }
+ok(sevens / n > 0.6, `focus speed<=1 mostly serves the slow 7s row (${sevens}/${n})`);
+const fs2 = { ...s, ops: ['+'], focus: { kind: 'speed', max: 1 } };
+const pred2 = focusFilter(atts, fs2, { window: 'all', ewa: false }, 'rate');
+ok(pred2(genRaw('+', s)) === true, 'operation with no history passes the focus filter');
+
+// --- summaries ---
+const sums = summaries(atts, '*', 'speed', wf);
+ok(sums.length === 2 && sums[0].cells.size > 0, 'digit summaries built');
+
+// --- population ---
+eq(population('+', s).pairs.length, 99 * 99, 'addition population is 99 x 99');
+eq(population('/', s).pairs.length, 11 * 99, 'division population is 11 x 99');
+
+// --- streaks ---
+const k = d => { const x = new Date(); x.setDate(x.getDate() - d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+eq(streaks([k(5), k(2), k(1), k(0)].sort()), { current: 3, longest: 3 }, 'streaks');
+
+const failed = results.filter(x => x.startsWith('FAIL')).length;
+document.getElementById('out').textContent = (failed ? `FAILED ${failed}` : 'ALL PASSED') + ` (${results.length} checks)\n` + results.join('\n');
+document.title = failed ? 'FAIL' : 'PASS';
+const report = new URLSearchParams(location.search).get('report');
+if (report) fetch('/__result?' + report, { method: 'POST', body: document.getElementById('out').textContent });
+</script>
