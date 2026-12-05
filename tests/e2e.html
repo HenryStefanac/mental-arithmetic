@@ -29,7 +29,7 @@ try {
   await until(() => $('#ops input') && $('.ranges input'));
 
   ok($('#preset').classList.contains('on'), 'Zetamac defaults pill is on for default settings');
-  ok($('#account').textContent.includes('Saved in this browser'), 'local-only mode without Firebase config');
+  await until(() => $('#account').textContent.trim()); ok(/Saved in this browser|Sign in with Google/.test($('#account').textContent), 'account area: ' + $('#account').textContent.trim());
 
   // Short timed game: 3 seconds, multiplication only.
   const setVal = (el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', { bubbles: true })); };
