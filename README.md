@@ -8,10 +8,10 @@ Live site: https://henrystefanac.github.io/mental-arithmetic/
 
 - **Practice.** Pick operations, ranges for each number (with "up to n digits" shortcuts), and either a timer or a number of problems. **Zetamac defaults** sets everything to Zetamac's defaults (all four operations, 2–100 + 2–100, 2–12 × 2–100, 120 s). Edit anything afterwards and the pill switches off, keeping the values. Subtraction and division are addition and multiplication in reverse, as on Zetamac.
 - **Answers.** As on Zetamac, a correct answer moves on as soon as it's typed. There is no skip. Any backspace records what was in the box as a wrong entry (holding backspace counts once). When time runs out, the current problem is unsolved, anything typed counts as wrong, and the time spent counts.
-- **Focus.** Practice only problems you've done that are rated at or below a level (1 = your worst 20% within that operation, 5 = your best 20%) on the speed heatmap, the mistakes heatmap, or either.
+- **Focus.** Practice problems rated at or below a level (1 = your worst 20% within that operation, 5 = your best 20%) on the speed heatmap, the mistakes heatmap, or either. Problems you haven't done yet always qualify.
 - **Progress.**
   - Activity calendar.
-  - Scores over time for each timed setting, with the Zetamac site and this trainer shown separately.
+  - Scores over time for each timed setting, colored by where the game was played.
   - Problem heatmaps.
   - Weakest problems, with the wrong values you typed.
   - Speed over time.
@@ -70,7 +70,7 @@ This runs `tests/unit.html` (generation, the wrong-entry rule, weighting, rating
 |---|---|
 | `index.html`, `css/style.css` | The page |
 | `js/gen.js` | Problem generation (Zetamac's model), answers, the wrong-entry rule |
-| `js/stats.js` | Weighting, per-problem results, ratings, focus pools, digit summaries |
+| `js/stats.js` | Weighting, per-problem results, ratings, focus filter, digit summaries |
 | `js/charts.js` | Calendar, heatmap grids, line charts |
 | `js/store.js` | IndexedDB storage, Firebase sign-in and sync |
 | `js/main.js` | Settings, game, results, progress page, userscript bridge |

@@ -3,7 +3,7 @@ import {
   problemText, newTracker, track, finishTracker, maxForDigits, fromPair,
 } from './gen.js';
 import {
-  flatten, weigher, rater, focusPool, summaries, streaks,
+  flatten, weigher, rater, focusFilter, summaries, streaks,
   gameSummary, rangeOf, dateKey,
 } from './stats.js';
 import * as store from './store.js';
@@ -18,7 +18,7 @@ function defaultPrefs() {
   return {
     v: 1, updatedAt: 0,
     settings: defaultSettings(),
-    view: { op: '*', metric: 'speed', mistakes: 'rate', grid: 'exact', source: 'all', scoreCfg: '', scoreSrc: 'all', speedOp: 'all' },
+    view: { op: '*', metric: 'speed', mistakes: 'rate', grid: 'exact', scoreCfg: '', speedOp: 'all' },
     weighting: { windowOn: false, days: 30, ewa: false, half: 7 },
   };
 }
@@ -176,11 +176,9 @@ function renderSetupDigits() {
 function updateFocusHint() {
   const s = prefs.settings, el = $('#focus-hint');
   if (s.focus.kind === 'off') { el.textContent = ''; return; }
-  const f = focusPool(attempts, s, weighting(), prefs.view.mistakes);
-  if (!f.practiced) { el.textContent = 'Nothing practiced in this range yet.'; return; }
-  let t = `About ${Math.round(f.pool.length / f.practiced * 100)}% of the problems you’ve practiced qualify (${f.pool.length.toLocaleString()} of ${f.practiced.toLocaleString()}).`;
-  if (f.noData.length) t += ` ${f.noData.map(o => OP_SYMBOL[o]).join(' ')} not practiced yet.`;
-  el.textContent = t;
+  const f = focusFilter(attempts, s, weighting(), prefs.view.mistakes);
+  const pct = f.share * 100;
+  el.textContent = `About ${pct > 0 && pct < 1 ? '<1' : Math.round(pct)}% of the problems in your range qualify.`;
 }
 
 function wireSetup() {
@@ -221,10 +219,10 @@ function startGame() {
   if (!validate()) return;
   const s = JSON.parse(JSON.stringify(prefs.settings));
   if (s.mode === 'timed') delete s.count; else delete s.duration;
-  const focus = focusPool(attempts, s, weighting(), prefs.view.mistakes);
+  const focus = focusFilter(attempts, s, weighting(), prefs.view.mistakes);
   G = {
     id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-    settings: s, pool: focus ? focus.pool : null, p: [], score: 0, over: false, fallback: false,
+    settings: s, accept: focus ? focus.accept : null, p: [], score: 0, over: false, fallback: false,
     start: Date.now(), t0: performance.now(),
     deadline: s.mode === 'timed' ? performance.now() + s.duration * 1000 : null,
     cur: null, ans: '', tr: null, qStart: 0,
@@ -239,9 +237,9 @@ function startGame() {
 
 function nextQ() {
   if (G.settings.mode === 'count' && G.p.length >= G.settings.count) return endGame(false);
-  const { p, fallback } = nextProblem(G.settings, G.pool, G.cur);
+  const { p, fallback } = nextProblem(G.settings, G.accept, G.cur);
   if (fallback && !G.fallback) {
-    G.fallback = true; G.pool = null;
+    G.fallback = true; G.accept = null;
     $('#g-note').textContent = 'Nothing matched the focus filter. Using the full range.';
   }
   G.cur = p; G.ans = answerOf(p); G.tr = newTracker(); G.qStart = performance.now();
@@ -402,9 +400,7 @@ function renderScores() {
   if (!groups.has(prefs.view.scoreCfg)) prefs.view.scoreCfg = zdKey;
   sel.innerHTML = keys.map(k => `<option value="${esc(k)}">${esc(groups.get(k).label)} (${groups.get(k).games.length})</option>`).join('');
   sel.value = prefs.view.scoreCfg;
-  $('#sc-src').value = prefs.view.scoreSrc;
-  const src = prefs.view.scoreSrc;
-  const list = groups.get(prefs.view.scoreCfg).games.filter(g => src === 'all' || (g.source || 'app') === src).sort((a, b) => a.start - b.start);
+  const list = groups.get(prefs.view.scoreCfg).games.slice().sort((a, b) => a.start - b.start);
   const pt = (g, i) => ({
     x: i, y: g.score,
     html: `<b>Score ${g.score}</b><br>${esc(new Date(g.start).toLocaleString())}<br>${g.source === 'zetamac' ? 'Zetamac site' : 'This trainer'}`,
@@ -430,10 +426,6 @@ const AXES = {
   '*': ['first number', 'second number'],
   '/': ['divisor', 'answer'],
 };
-function filteredAttempts() {
-  const src = prefs.view.source;
-  return src === 'all' ? attempts : attempts.filter(a => a.src === src);
-}
 function cellHtml(o, x, y, c, rating) {
   const p = fromPair(o, x, y);
   let h = `<b>${esc(sym(problemText(p)))} = ${esc(answerOf(p))}</b><br>`;
@@ -450,7 +442,7 @@ function cellHtml(o, x, y, c, rating) {
 
 function renderHeatmaps() {
   const v = prefs.view;
-  for (const [id, key] of [['#hm-op', 'op'], ['#hm-metric', 'metric'], ['#hm-mist', 'mistakes'], ['#hm-view', 'grid'], ['#hm-src', 'source']]) {
+  for (const [id, key] of [['#hm-op', 'op'], ['#hm-metric', 'metric'], ['#hm-mist', 'mistakes'], ['#hm-view', 'grid']]) {
     $$(id + ' button').forEach(b => b.classList.toggle('on', b.dataset.v === v[key]));
   }
   const w = prefs.weighting;
@@ -464,7 +456,7 @@ function renderHeatmaps() {
   const metric = v.metric === 'speed' ? 'speed' : v.mistakes;
 
   const o = v.op;
-  const atts = filteredAttempts();
+  const atts = attempts;
   const wf = weigher(weighting());
   const s = prefs.settings;
   const { model, rate } = rater(atts, o, metric, wf);
@@ -523,7 +515,7 @@ function renderHeatmaps() {
 
 function wireHeatmaps() {
   const seg = (id, key) => $$(id + ' button').forEach(b => b.addEventListener('click', () => { prefs.view[key] = b.dataset.v; savePrefs(); renderHeatmaps(); }));
-  seg('#hm-op', 'op'); seg('#hm-metric', 'metric'); seg('#hm-view', 'grid'); seg('#hm-src', 'source');
+  seg('#hm-op', 'op'); seg('#hm-metric', 'metric'); seg('#hm-view', 'grid');
   $$('#hm-mist button').forEach(b => b.addEventListener('click', () => { prefs.view.mistakes = b.dataset.v; savePrefs(); renderHeatmaps(); updateFocusHint(); }));
   const wchange = () => { savePrefs(); renderHeatmaps(); updateFocusHint(); };
   $$('#w-window button').forEach(b => b.addEventListener('click', () => { prefs.weighting.windowOn = b.dataset.v === 'days'; wchange(); }));
@@ -531,7 +523,6 @@ function wireHeatmaps() {
   $('#w-days').addEventListener('change', () => { const n = Number($('#w-days').value); if (n >= 1) { prefs.weighting.days = Math.round(n); wchange(); } });
   $('#w-half').addEventListener('change', () => { const n = Number($('#w-half').value); if (n >= 0.25) { prefs.weighting.half = n; wchange(); } });
   $('#sc-cfg').addEventListener('change', () => { prefs.view.scoreCfg = $('#sc-cfg').value; savePrefs(); renderScores(); });
-  $('#sc-src').addEventListener('change', () => { prefs.view.scoreSrc = $('#sc-src').value; savePrefs(); renderScores(); });
   $('#sp-op').addEventListener('change', () => { prefs.view.speedOp = $('#sp-op').value; savePrefs(); renderSpeed(); });
   let rt = null;
   window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (!$('#v-progress').hidden) renderProgress(); }, 200); });

@@ -122,30 +122,43 @@ export function rater(attempts, o, metric, weightFn) {
   return { model, rate: (x, y) => { const v = model.value(x, y); return v == null ? null : scale(v); } };
 }
 
-// Focus practice: the problems you've done within the current ranges that are
-// rated <= max on the chosen heatmap(s).
-export function focusPool(attempts, settings, weighting, mistakesMetric) {
+// Focus practice: a problem qualifies if you haven't done it (in this
+// window) or if it's rated <= max on the chosen heatmap(s).
+export function focusFilter(attempts, settings, weighting, mistakesMetric) {
   const f = settings.focus || { kind: 'off' };
   if (f.kind === 'off') return null;
   const wf = weigher(weighting);
   const max = Number(f.max) || 5;
-  const pool = [], noData = [];
-  let practiced = 0;
+  const raters = {};
+  let total = 0, qualify = 0;
+  const passes = (R, x, y) => {
+    const rs = R.sp ? R.sp.rate(x, y) : null, rm = R.mi ? R.mi.rate(x, y) : null;
+    if (rs == null && rm == null) return true;            // not done yet
+    return (rs != null && rs <= max) || (rm != null && rm <= max);
+  };
   for (const o of settings.ops) {
+    const R = raters[o] = {
+      sp: (f.kind === 'speed' || f.kind === 'any') ? rater(attempts, o, 'speed', wf) : null,
+      mi: (f.kind === 'mistakes' || f.kind === 'any') ? rater(attempts, o, mistakesMetric, wf) : null,
+    };
     const r = rangeOf(o, settings);
-    const sp = (f.kind === 'speed' || f.kind === 'any') ? rater(attempts, o, 'speed', wf) : null;
-    const mi = (f.kind === 'mistakes' || f.kind === 'any') ? rater(attempts, o, mistakesMetric, wf) : null;
-    let n = 0;
-    for (const c of (sp || mi).model.own.values()) {
+    const size = (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1);
+    let done = 0, ok = 0;
+    for (const c of (R.sp || R.mi).model.own.values()) {
       if (!inRange(r, c.x, c.y)) continue;
-      n++;
-      const rs = sp ? sp.rate(c.x, c.y) : null, rm = mi ? mi.rate(c.x, c.y) : null;
-      if ((rs != null && rs <= max) || (rm != null && rm <= max)) pool.push(fromPair(o, c.x, c.y));
+      done++;
+      if (passes(R, c.x, c.y)) ok++;
     }
-    practiced += n;
-    if (!n) noData.push(o);
+    total += size;
+    qualify += size - done + ok;
   }
-  return { pool, practiced, noData };
+  const accept = p => {
+    const R = raters[p.o];
+    if (!R) return true;
+    const [x, y] = pairOf(p);
+    return passes(R, x, y);
+  };
+  return { accept, share: total ? qualify / total : 1 };
 }
 
 // ---------------------------------------------------------------------------

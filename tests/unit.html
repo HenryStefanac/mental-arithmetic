@@ -4,7 +4,7 @@
 <pre id="out">running</pre>
 <script type="module">
 import { genRaw, pairOf, fromPair, answerOf, nextProblem, newTracker, track, finishTracker, isZetamacDefault, defaultSettings, ZETAMAC } from '../js/gen.js';
-import { flatten, weigher, ratingScale, rangeOf, rater, focusPool, summaries, streaks } from '../js/stats.js';
+import { flatten, weigher, ratingScale, rangeOf, rater, focusFilter, summaries, streaks } from '../js/stats.js';
 
 const results = [];
 const ok = (cond, name) => results.push((cond ? 'PASS ' : 'FAIL ') + name);
@@ -89,20 +89,27 @@ const rm = rater(atts, '*', 'rate', wf);
 ok(rm.rate(8, 7) === 1, 'problem with repeated wrong entries rated worst on mistakes');
 eq([...rm.model.own.get('8|7').wrongs.entries()], [['54', 20], ['58', 20]], 'wrong values are counted per problem');
 
-// --- focus pool ---
+// --- focus filter: undone problems qualify, done ones only if rated <= max ---
+const W0 = { window: 'all', ewa: false };
 const fs = { ...s, ops: ['*'], focus: { kind: 'speed', max: 1 } };
-const fp = focusPool(atts, fs, { window: 'all', ewa: false }, 'rate');
-eq([fp.pool.length, fp.practiced], [4, 45], 'focus pool: the 4 slow 7s out of 45 practiced');
-let sevens = 0, n = 0, repeats = 0, prev = null;
-for (let i = 0; i < 300; i++) { const { p } = nextProblem(fs, fp.pool, prev); n++; if (p.a === 7) sevens++; if (prev && p.b === prev.b) repeats++; prev = p; }
-ok(sevens === n && repeats === 0, `focus serves only the slow 7s, no back-to-back repeats (${sevens}/${n}, ${repeats})`);
-const fpm = focusPool(atts, { ...fs, focus: { kind: 'mistakes', max: 1 } }, { window: 'all', ewa: false }, 'rate');
-eq(fpm.pool.map(p => p.a + 'x' + p.b), ['8x7'], 'mistakes focus picks the problem with wrong entries');
-const fp2 = focusPool(atts, { ...s, ops: ['+', '*'], focus: { kind: 'speed', max: 1 } }, { window: 'all', ewa: false }, 'rate');
-ok(fp2.noData.includes('+') && fp2.pool.every(p => p.o === '*'), 'operation with no history is left out of focus');
-const narrow = { ...s, ops: ['*'], mul: [2, 6, 2, 100], focus: { kind: 'speed', max: 1 } };
-ok(focusPool(atts, narrow, { window: 'all', ewa: false }, 'rate').pool.every(p => p.a <= 6), 'focus respects the current range');
-eq(nextProblem(fs, []).fallback, true, 'empty pool falls back to the full range');
+const ff = focusFilter(atts, fs, W0, 'rate');
+ok(Math.abs(ff.share - (1089 - 45 + 4) / 1089) < 1e-12, `share counts undone + qualifying done (${ff.share.toFixed(4)})`);
+const P = (a, b) => ({ o: '*', a, b });
+eq([ff.accept(P(7, 6)), ff.accept(P(3, 6)), ff.accept(P(3, 7))], [true, false, true], 'slow done qualifies, fast done does not, undone does');
+let badDraws = 0, sevensDone = 0;
+const doneFast = new Set([...rater(atts, '*', 'speed', weigher(W0)).model.own.values()].filter(c => c.x !== 7).map(c => c.x + '|' + c.y));
+for (let i = 0; i < 3000; i++) { const { p } = nextProblem(fs, ff.accept); if (doneFast.has(p.a + '|' + p.b)) badDraws++; }
+eq(badDraws, 0, 'focus never serves a done problem rated above the level');
+const fm = focusFilter(atts, { ...fs, focus: { kind: 'mistakes', max: 1 } }, W0, 'rate');
+eq([fm.accept(P(8, 7)), fm.accept(P(3, 6))], [true, false], 'mistakes focus: wrong-entry problem qualifies, clean done one does not');
+const fa = focusFilter(atts, { ...s, ops: ['+'], focus: { kind: 'speed', max: 1 } }, W0, 'rate');
+ok(fa.share === 1 && fa.accept(genRaw('+', s)), 'operation with no history: everything qualifies');
+eq(nextProblem(fs, () => false).fallback, true, 'nothing qualifying falls back to the full range');
+let reps = 0, prev = null;
+const tiny = { ...s, ops: ['*'], mul: [7, 7, 6, 8], focus: { kind: 'speed', max: 1 } };
+const ft = focusFilter(atts, tiny, W0, 'rate');
+for (let i = 0; i < 200; i++) { const { p } = nextProblem(tiny, ft.accept, prev); if (prev && p.b === prev.b) reps++; prev = p; }
+eq(reps, 0, 'no back-to-back repeats when there is a choice');
 
 // --- summaries ---
 const sums = summaries(atts, '*', 'speed', wf);

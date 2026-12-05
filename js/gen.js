@@ -101,9 +101,9 @@ export function answerOf(p) {
 
 export function problemText(p) { return `${p.a} ${OP_SYMBOL[p.o]} ${p.b}`; }
 
-// Pick a problem. `pool` (optional) is the list of problems Focus practice
-// allows; an empty pool means nothing qualified (fallback to the full range).
-export function nextProblem(s, pool, prev) {
+// Pick a problem. `accept` (optional) is the Focus filter. Returns
+// { p, fallback } where fallback=true means nothing passed the filter.
+export function nextProblem(s, accept, prev) {
   const ops = s.ops.length ? s.ops : OPS;
   const draw = () => {
     for (let i = 0; i < 50; i++) {
@@ -112,13 +112,17 @@ export function nextProblem(s, pool, prev) {
     }
     return { o: '+', a: 2, b: 2 };
   };
-  if (!pool) return { p: draw(), fallback: false };
-  if (!pool.length) return { p: draw(), fallback: true };
-  const same = (p, q) => q && p.o === q.o && String(p.a) === String(q.a) && String(p.b) === String(q.b);
-  let p = pool[Math.floor(Math.random() * pool.length)];
-  // Avoid showing the exact same problem twice in a row when there's a choice.
-  for (let i = 0; i < 10 && pool.length > 1 && same(p, prev); i++) p = pool[Math.floor(Math.random() * pool.length)];
-  return { p: { ...p }, fallback: false };
+  if (!accept) return { p: draw(), fallback: false };
+  const same = p => prev && p.o === prev.o && String(p.a) === String(prev.a) && String(p.b) === String(prev.b);
+  let repeat = null;
+  for (let i = 0; i < 20000; i++) {
+    const p = draw();
+    if (!accept(p)) continue;
+    // Avoid showing the exact same problem twice in a row when there's a choice.
+    if (same(p)) { repeat = p; continue; }
+    return { p, fallback: false };
+  }
+  return repeat ? { p: repeat, fallback: false } : { p: draw(), fallback: true };
 }
 
 // ---------------------------------------------------------------------------
