@@ -1,6 +1,5 @@
-// Statistics: flattening games into attempts, time weighting, the per-problem
-// model (own results blended with similar problems), 1-5 ratings and the
-// digit-step summaries.
+// Statistics: flattening games into attempts, time weighting, per-problem
+// results, 1-5 ratings, focus pools and the digit-step summaries.
 import { pairOf, fromPair, OPS } from './gen.js';
 
 const DAY = 86400000;
@@ -45,95 +44,40 @@ export function weigher(w, now = Date.now()) {
 }
 
 // ---------------------------------------------------------------------------
-// Features: the "digit steps" inside a problem, used to estimate problems you
-// have little data on from similar ones.
-function digitsLSB(n) { return String(n).split('').reverse().map(Number); }
-
-export function features(o, x, y) {
-  const f = [];
-  if (o === '+' || o === '-') {
-    // Column facts with carry (addition) or borrow (subtraction) coming in.
-    let top, bot;
-    if (o === '+') { top = digitsLSB(x); bot = digitsLSB(y); }
-    else { top = digitsLSB(Number(x) + Number(y)); bot = digitsLSB(x); }
-    const n = Math.max(top.length, bot.length);
-    let c = 0;
-    for (let k = 0; k < n; k++) {
-      const dt = top[k] || 0, db = bot[k] || 0;
-      f.push(`${o}c${k}:${dt}${db}${c}`);
-      if (o === '+') c = dt + db + c >= 10 ? 1 : 0;
-      else c = dt - db - c < 0 ? 1 : 0;
-    }
-    f.push(`${o}x:${x}`, `${o}y:${y}`);
-  } else {
-    // Multiplier (or divisor) against each digit of the other number.
-    const ydig = digitsLSB(y);
-    if (Number(x) <= 20) {
-      ydig.forEach((d, k) => f.push(`${o}f:${x}x${d}@${k}`));
-    } else {
-      digitsLSB(x).forEach((dx, i) => ydig.forEach((dy, j) => f.push(`${o}f:${dx}x${dy}@${i + j}`)));
-    }
-    f.push(`${o}x:${x}`, `${o}y:${y}`);
-  }
-  return f;
-}
-
-// ---------------------------------------------------------------------------
-// Model for one operator.
-//   metric: 'speed'  -> value = log(seconds), lower is better
-//           'rate'   -> value = wrong entries per attempt, lower is better
-//           'count'  -> total wrong entries (no estimation), lower is better
-const K_FEATURE = 3;  // pseudo-attempts pulling a feature group toward the overall mean
-const K_OWN = 2;      // pseudo-attempts pulling a problem toward its estimate from similar problems
-
+// Model for one operator, built only from your own attempts.
+//   metric: 'speed' -> value = log(seconds), lower is better
+//           'rate'  -> wrong entries per attempt, lower is better
+//           'count' -> total wrong entries, lower is better
 export function valueOf(metric, a) {
   if (metric === 'speed') return Math.log(Math.max(a.t, 100) / 1000);
   return a.w;
 }
 
 export function buildModel(attempts, o, metric, weightFn) {
-  let W = 0, S = 0;
+  let W = 0;
   const own = new Map();
-  const feat = new Map();
   for (const a of attempts) {
     if (a.o !== o) continue;
     const wt = weightFn(a.ts);
     if (wt <= 0) continue;
     const v = valueOf(metric, a);
-    W += wt; S += wt * v;
+    W += wt;
     const key = a.x + '|' + a.y;
     let c = own.get(key);
-    if (!c) { c = { W: 0, S: 0, n: 0, tW: 0, tS: 0, wW: 0, wC: 0, wrongs: new Map(), solved: 0, x: a.x, y: a.y }; own.set(key, c); }
+    if (!c) { c = { W: 0, S: 0, n: 0, tW: 0, tS: 0, wC: 0, wrongs: new Map(), solved: 0, x: a.x, y: a.y }; own.set(key, c); }
     c.W += wt; c.S += wt * v; c.n++;
     c.tW += wt; c.tS += wt * Math.log(Math.max(a.t, 100) / 1000);
     c.wC += wt * a.w;
     if (a.s) c.solved++;
     for (const v2 of a.wv) c.wrongs.set(v2, (c.wrongs.get(v2) || 0) + 1);
-    if (metric !== 'count') {
-      for (const k of features(o, a.x, a.y)) {
-        let g = feat.get(k);
-        if (!g) { g = { W: 0, S: 0 }; feat.set(k, g); }
-        g.W += wt; g.S += wt * v;
-      }
-    }
   }
-  const g = W > 0 ? S / W : 0;
-  const prior = (x, y) => {
-    const fs = features(o, x, y);
-    let sum = 0;
-    for (const k of fs) {
-      const c = feat.get(k);
-      sum += c ? (c.S + K_FEATURE * g) / (c.W + K_FEATURE) : g;
-    }
-    return fs.length ? sum / fs.length : g;
-  };
-  const estimate = (x, y) => {
+  // A problem's value, or null if you haven't done it (in this window).
+  const value = (x, y) => {
     const c = own.get(x + '|' + y);
-    if (metric === 'count') return c ? c.wC : 0;
-    const pr = prior(x, y);
-    return c ? (c.S + K_OWN * pr) / (c.W + K_OWN) : pr;
+    if (!c) return null;
+    return metric === 'count' ? c.wC : c.S / c.W;
   };
-  return { o, metric, hasData: W > 0, global: g, own, estimate, attemptsWeight: W };
+  return { o, metric, hasData: W > 0, own, value };
 }
 
 // ---------------------------------------------------------------------------
@@ -148,8 +92,8 @@ export function ratingScale(values) {
   };
   return v => {
     if (!n) return 3;
-    // Mid-rank: a large group of tied values (e.g. many problems with no data
-    // yet) lands in the middle of the scale instead of at the best end.
+    // Mid-rank: a large group of tied values (e.g. many problems never
+    // answered wrong) lands in the middle of the scale, not at the best end.
     const eps = 1e-9 * Math.max(1, Math.abs(v));
     const below = countBelow(v - eps), upto = countBelow(v + eps);
     const frac = (below + (upto - below) / 2) / n;
@@ -157,74 +101,51 @@ export function ratingScale(values) {
   };
 }
 
-// The population of problems an operator's ratings are relative to: every
-// generating pair in the settings range, or a random sample when it is huge.
-const ENUM_LIMIT = 40000;
-export function population(o, settings) {
+// The generating-pair range of an operator in the current settings.
+export function rangeOf(o, settings) {
   const r = (o === '+' || o === '-') ? settings.add : settings.mul;
   let [x0, x1, y0, y1] = r.map(Number);
   if (x1 < x0) [x0, x1] = [x1, x0];
   if (y1 < y0) [y0, y1] = [y1, y0];
   if (o === '/' && x0 === 0) x0 = 1;
-  const nx = x1 - x0 + 1, ny = y1 - y0 + 1;
-  const pairs = [];
-  if (nx * ny <= ENUM_LIMIT) {
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) pairs.push([x, y]);
-  } else {
-    const ri = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
-    for (let i = 0; i < 6000; i++) pairs.push([ri(x0, x1), ri(y0, y1)]);
-  }
-  return { pairs, x0, x1, y0, y1, exact: nx * ny <= ENUM_LIMIT };
+  return { x0, x1, y0, y1 };
+}
+export function inRange(r, x, y) {
+  return Number(x) >= r.x0 && Number(x) <= r.x1 && Number(y) >= r.y0 && Number(y) <= r.y1;
 }
 
-// Ratings for an operator: returns rate(x, y) -> 1..5 (or null without data).
-export function rater(attempts, o, metric, weightFn, settings) {
+// Ratings compare the problems you've done in one operation. A problem you
+// haven't done has no rating.
+export function rater(attempts, o, metric, weightFn) {
   const model = buildModel(attempts, o, metric, weightFn);
-  if (!model.hasData) return { model, rate: () => null };
-  const pop = population(o, settings);
-  const scale = ratingScale(pop.pairs.map(([x, y]) => model.estimate(x, y)));
-  return { model, pop, scale, rate: (x, y) => scale(model.estimate(x, y)) };
+  const scale = ratingScale([...model.own.values()].map(c => model.value(c.x, c.y)));
+  return { model, rate: (x, y) => { const v = model.value(x, y); return v == null ? null : scale(v); } };
 }
 
-// Focus predicate for practice: accepts problems rated <= max on the chosen heatmap.
-export function focusFilter(attempts, settings, weighting, mistakesMetric) {
+// Focus practice: the problems you've done within the current ranges that are
+// rated <= max on the chosen heatmap(s).
+export function focusPool(attempts, settings, weighting, mistakesMetric) {
   const f = settings.focus || { kind: 'off' };
   if (f.kind === 'off') return null;
   const wf = weigher(weighting);
-  const raters = {};
-  for (const o of settings.ops) {
-    raters[o] = {
-      speed: (f.kind === 'speed' || f.kind === 'any') ? rater(attempts, o, 'speed', wf, settings) : null,
-      mist: (f.kind === 'mistakes' || f.kind === 'any') ? rater(attempts, o, mistakesMetric, wf, settings) : null,
-    };
-  }
   const max = Number(f.max) || 5;
-  const pred = p => {
-    const r = raters[p.o];
-    if (!r) return true;
-    const [x, y] = pairOf(p);
-    const rs = r.speed ? r.speed.rate(x, y) : null;
-    const rm = r.mist ? r.mist.rate(x, y) : null;
-    // An operator with no history yet can't be targeted, so all its problems pass.
-    if (rs == null && rm == null) return true;
-    return (rs != null && rs <= max) || (rm != null && rm <= max);
-  };
-  return pred;
-}
-
-// Share of each operator's range that passes a focus filter (for the setup hint).
-export function focusShare(pred, settings) {
-  if (!pred) return null;
-  let pass = 0, tot = 0;
+  const pool = [], noData = [];
+  let practiced = 0;
   for (const o of settings.ops) {
-    const pop = population(o, settings);
-    const step = Math.max(1, Math.floor(pop.pairs.length / 1500));
-    for (let i = 0; i < pop.pairs.length; i += step) {
-      tot++;
-      if (pred(fromPair(o, pop.pairs[i][0], pop.pairs[i][1]))) pass++;
+    const r = rangeOf(o, settings);
+    const sp = (f.kind === 'speed' || f.kind === 'any') ? rater(attempts, o, 'speed', wf) : null;
+    const mi = (f.kind === 'mistakes' || f.kind === 'any') ? rater(attempts, o, mistakesMetric, wf) : null;
+    let n = 0;
+    for (const c of (sp || mi).model.own.values()) {
+      if (!inRange(r, c.x, c.y)) continue;
+      n++;
+      const rs = sp ? sp.rate(c.x, c.y) : null, rm = mi ? mi.rate(c.x, c.y) : null;
+      if ((rs != null && rs <= max) || (rm != null && rm <= max)) pool.push(fromPair(o, c.x, c.y));
     }
+    practiced += n;
+    if (!n) noData.push(o);
   }
-  return tot ? pass / tot : null;
+  return { pool, practiced, noData };
 }
 
 // ---------------------------------------------------------------------------

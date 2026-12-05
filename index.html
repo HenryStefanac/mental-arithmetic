@@ -26,7 +26,7 @@
     <div class="block first">
       <div class="row between">
         <h2>Settings</h2>
-        <button type="button" id="preset" class="pill" title="All four operations, Zetamac's default ranges, 120 seconds">Zetamac defaults</button>
+        <button type="button" id="preset" class="pill">Zetamac defaults</button>
       </div>
     </div>
 
@@ -41,14 +41,12 @@
     </div>
 
     <div class="block">
-      <h3>Addition range</h3>
-      <p class="note">Subtraction uses the same range: (a + b) &minus; a.</p>
+      <h3>Addition / subtraction</h3>
       <div class="ranges" data-range="add"></div>
     </div>
 
     <div class="block">
-      <h3>Multiplication range</h3>
-      <p class="note">Division uses the same range: (a &times; b) &divide; a.</p>
+      <h3>Multiplication / division</h3>
       <div class="ranges" data-range="mul"></div>
     </div>
 
@@ -72,7 +70,6 @@
 
     <div class="block">
       <h3>Focus</h3>
-      <p class="note">Practice only the problems rated at or below a level on your heatmaps. 1 is your worst 20% of problems in each operation, 5 your best 20%.</p>
       <div class="row">
         <div class="seg" id="focus-kind">
           <button type="button" data-kind="off">Off</button>
@@ -97,10 +94,9 @@
     </div>
 
     <div class="block">
-      <h3>Real Zetamac</h3>
-      <p class="note">With the Zetamac logger userscript installed, games you play on the Zetamac site are recorded with the same detail (times, wrong entries) and appear here when you come back to this tab.</p>
+      <h3>Zetamac</h3>
       <div class="row">
-        <a class="button" id="play-zetamac" href="https://arithmetic.zetamac.com/game?key=a7220a92" target="_blank" rel="noopener">Play Zetamac (defaults)</a>
+        <a class="button" id="play-zetamac" href="https://arithmetic.zetamac.com/game?key=a7220a92" target="_blank" rel="noopener">Play Zetamac</a>
         <span class="note" id="logger-status"></span>
       </div>
     </div>
@@ -154,7 +150,7 @@
     <div class="block">
       <h3>Activity</h3>
       <div class="scrollx" id="p-cal"></div>
-      <div class="legend">Fewer <i class="sw a0"></i><i class="sw a1"></i><i class="sw a2"></i><i class="sw a3"></i><i class="sw a4"></i> More problems</div>
+      <div class="legend">Less <i class="sw a0"></i><i class="sw a1"></i><i class="sw a2"></i><i class="sw a3"></i><i class="sw a4"></i> More</div>
     </div>
 
     <div class="block">
@@ -181,10 +177,8 @@
           <div class="row tight"><div class="seg" id="w-window"><button type="button" data-v="all">All time</button><button type="button" data-v="days">Last</button></div><input type="number" id="w-days" min="1" max="3650"> <span class="unit">days</span></div></div>
         <div><span class="flabel">Weighting</span>
           <div class="row tight"><div class="seg" id="w-ewa"><button type="button" data-v="off">Off</button><button type="button" data-v="on">EWA</button></div><span class="unit">half-life</span><input type="number" id="w-half" min="0.25" max="3650" step="0.25"> <span class="unit">days</span></div></div>
-        <label class="check"><input type="checkbox" id="hm-est"> Fill gaps with estimates</label>
       </div>
-      <p class="note">The window, weighting and mistakes setting here also decide the ratings Focus practice uses.</p>
-      <div class="legend" id="hm-legend">Worst <i class="sw r1"></i><i class="sw r2"></i><i class="sw r3"></i><i class="sw r4"></i><i class="sw r5"></i> Best <span class="sep"></span><span class="estkey"><i class="sw r3 est"></i> estimated</span><span><i class="sw empty"></i> no data</span></div>
+      <div class="legend" id="hm-legend">Worst <i class="sw r1"></i><i class="sw r2"></i><i class="sw r3"></i><i class="sw r4"></i><i class="sw r5"></i> Best</div>
       <p class="note" id="hm-caption"></p>
       <div class="scrollx" id="hm-grid"></div>
       <div class="summaries" id="hm-sum"></div>
@@ -193,11 +187,10 @@
     </div>
 
     <div class="block">
-      <h3>Speed over time</h3>
+      <h3>Seconds per problem</h3>
       <div class="filters">
         <label>Operation <select id="sp-op"><option value="all">All</option><option value="+">Addition</option><option value="-">Subtraction</option><option value="*">Multiplication</option><option value="/">Division</option></select></label>
       </div>
-      <p class="note">Average seconds per solved problem in each game.</p>
       <div id="sp-chart"></div>
     </div>
 

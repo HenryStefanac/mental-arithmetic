@@ -4,7 +4,7 @@
 <pre id="out">running</pre>
 <script type="module">
 import { genRaw, pairOf, fromPair, answerOf, nextProblem, newTracker, track, finishTracker, isZetamacDefault, defaultSettings, ZETAMAC } from '../js/gen.js';
-import { flatten, weigher, buildModel, ratingScale, population, rater, focusFilter, features, summaries, streaks } from '../js/stats.js';
+import { flatten, weigher, ratingScale, rangeOf, rater, focusPool, summaries, streaks } from '../js/stats.js';
 
 const results = [];
 const ok = (cond, name) => results.push((cond ? 'PASS ' : 'FAIL ') + name);
@@ -55,11 +55,6 @@ let t = typeSeq(['3', '36']); finishTracker(t); eq(t.wrongs, ['36'], 'typed valu
 t = typeSeq(['3', '36', '3']); finishTracker(t); eq(t.wrongs, ['36'], 'mid-deletion remnant at time-out not double counted');
 t = typeSeq([]); finishTracker(t); eq(t.wrongs, [], 'empty box at time-out adds nothing');
 
-// --- features ---
-eq(features('+', 47, 38).slice(0, 2), ['+c0:780', '+c1:431'], 'addition column facts carry the carry');
-eq(features('-', 47, 38).slice(0, 2), ['-c0:570', '-c1:841'], 'subtraction column facts carry the borrow (85 - 47)');
-eq(features('*', 7, 86).slice(0, 2), ['*f:7x6@0', '*f:7x8@1'], 'multiplication digit facts');
-
 // --- weighting ---
 const now = Date.UTC(2026, 11, 5);
 const w1 = weigher({ window: 'all', ewa: true, half: 7 }, now);
@@ -73,7 +68,7 @@ eq([tied(1), tied(14)], [3, 1], 'a big tied group rates in the middle, not best'
 const sc = ratingScale([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 eq([sc(1), sc(3), sc(5), sc(7), sc(10)], [5, 4, 3, 2, 1], 'quintile ratings, lower value = better');
 
-// --- model: a slow fact shows up and spreads to similar problems ---
+// --- model: ratings come only from problems you've done ---
 function fakeGame(problems, start) {
   return { id: 'g' + start, source: 'app', start, p: problems.map(([o, a, b, t, w]) => ({ o, a, b, t, s: 1, w: w || [] })) };
 }
@@ -86,30 +81,36 @@ for (let d = 0; d < 20; d++) {
 }
 const atts = flatten(gs);
 const wf = weigher({ window: 'all', ewa: false }, now);
-const r = rater(atts, '*', 'speed', wf, s);
-ok(r.rate(7, 6) === 1 && r.rate(7, 77) <= 2, 'slow 7s row rated worst, and unseen 7 x 77 estimated slow');
-ok(r.rate(3, 6) >= 4, 'fast fact rated well');
-const rm = rater(atts, '*', 'rate', wf, s);
+const r = rater(atts, '*', 'speed', wf);
+ok(r.rate(7, 6) === 1 && r.rate(7, 47) === 1, 'slow 7s rated worst');
+eq(r.rate(7, 77), null, 'a problem never done has no rating (no estimates)');
+ok(r.rate(8, 7) === 5 && r.rate(3, 6) === 3, 'fastest problem rated 5; the big tie of equal times rated 3');
+const rm = rater(atts, '*', 'rate', wf);
 ok(rm.rate(8, 7) === 1, 'problem with repeated wrong entries rated worst on mistakes');
 eq([...rm.model.own.get('8|7').wrongs.entries()], [['54', 20], ['58', 20]], 'wrong values are counted per problem');
 
-// --- focus filter ---
+// --- focus pool ---
 const fs = { ...s, ops: ['*'], focus: { kind: 'speed', max: 1 } };
-const pred = focusFilter(atts, fs, { window: 'all', ewa: false }, 'rate');
-let sevens = 0, n = 0;
-for (let i = 0; i < 300; i++) { const { p } = nextProblem(fs, pred); n++; if (p.a === 7) sevens++; }
-ok(sevens / n > 0.6, `focus speed<=1 mostly serves the slow 7s row (${sevens}/${n})`);
-const fs2 = { ...s, ops: ['+'], focus: { kind: 'speed', max: 1 } };
-const pred2 = focusFilter(atts, fs2, { window: 'all', ewa: false }, 'rate');
-ok(pred2(genRaw('+', s)) === true, 'operation with no history passes the focus filter');
+const fp = focusPool(atts, fs, { window: 'all', ewa: false }, 'rate');
+eq([fp.pool.length, fp.practiced], [4, 45], 'focus pool: the 4 slow 7s out of 45 practiced');
+let sevens = 0, n = 0, repeats = 0, prev = null;
+for (let i = 0; i < 300; i++) { const { p } = nextProblem(fs, fp.pool, prev); n++; if (p.a === 7) sevens++; if (prev && p.b === prev.b) repeats++; prev = p; }
+ok(sevens === n && repeats === 0, `focus serves only the slow 7s, no back-to-back repeats (${sevens}/${n}, ${repeats})`);
+const fpm = focusPool(atts, { ...fs, focus: { kind: 'mistakes', max: 1 } }, { window: 'all', ewa: false }, 'rate');
+eq(fpm.pool.map(p => p.a + 'x' + p.b), ['8x7'], 'mistakes focus picks the problem with wrong entries');
+const fp2 = focusPool(atts, { ...s, ops: ['+', '*'], focus: { kind: 'speed', max: 1 } }, { window: 'all', ewa: false }, 'rate');
+ok(fp2.noData.includes('+') && fp2.pool.every(p => p.o === '*'), 'operation with no history is left out of focus');
+const narrow = { ...s, ops: ['*'], mul: [2, 6, 2, 100], focus: { kind: 'speed', max: 1 } };
+ok(focusPool(atts, narrow, { window: 'all', ewa: false }, 'rate').pool.every(p => p.a <= 6), 'focus respects the current range');
+eq(nextProblem(fs, []).fallback, true, 'empty pool falls back to the full range');
 
 // --- summaries ---
 const sums = summaries(atts, '*', 'speed', wf);
 ok(sums.length === 2 && sums[0].cells.size > 0, 'digit summaries built');
 
-// --- population ---
-eq(population('+', s).pairs.length, 99 * 99, 'addition population is 99 x 99');
-eq(population('/', s).pairs.length, 11 * 99, 'division population is 11 x 99');
+// --- ranges ---
+eq(rangeOf('-', s), { x0: 2, x1: 100, y0: 2, y1: 100 }, 'subtraction range is the addition range');
+eq(rangeOf('/', { ...s, mul: [0, 12, 2, 100] }).x0, 1, 'divisor range never includes 0');
 
 // --- streaks ---
 const k = d => { const x = new Date(); x.setDate(x.getDate() - d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };

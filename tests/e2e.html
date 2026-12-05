@@ -82,7 +82,7 @@ try {
   d.querySelector('#hm-metric button[data-v="mistakes"]').click();
   d.querySelector('#hm-mist button[data-v="count"]').click();
   await sleep(50);
-  ok($('#hm-est').disabled, 'estimates are off for counts');
+  ok(!$('#hm-est') && !$('#hm-legend').textContent.includes('estimated'), 'no estimate controls or legend');
   ok($('#p-table table'), 'by-difficulty table drawn');
 
   // Userscript hand-off: a fake Zetamac game arrives by postMessage.

@@ -72,7 +72,7 @@ export function ratingColors() {
   return { 1: css('--r1'), 2: css('--r2'), 3: css('--r3'), 4: css('--r4'), 5: css('--r5'), empty: css('--cell-empty') };
 }
 
-// Exact problem grid on a canvas. getCell(x, y) -> null | { rating, estimated, html }
+// Exact problem grid on a canvas. getCell(x, y) -> null | { rating, html }
 export function problemGrid(host, { rows, cols, rowLabel, colLabel, getCell }) {
   const colors = ratingColors();
   const avail = Math.max(300, host.clientWidth - 60);
@@ -101,13 +101,10 @@ export function problemGrid(host, { rows, cols, rowLabel, colLabel, getCell }) {
   for (let i = 0; i < rows.length; i++) {
     for (let j = 0; j < cols.length; j++) {
       const c = cells[i][j];
-      ctx.globalAlpha = 1;
-      if (!c) { ctx.fillStyle = colors.empty; }
-      else { ctx.fillStyle = colors[c.rating]; if (c.estimated) ctx.globalAlpha = 0.38; }
+      ctx.fillStyle = c ? colors[c.rating] : colors.empty;
       ctx.fillRect(left + j * stepX, top + i * stepY, cellW, cellH);
     }
   }
-  ctx.globalAlpha = 1;
   cv.addEventListener('pointermove', e => {
     const r = cv.getBoundingClientRect();
     const j = Math.floor((e.clientX - r.left - left) / stepX), i = Math.floor((e.clientY - r.top - top) / stepY);

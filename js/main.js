@@ -3,8 +3,8 @@ import {
   problemText, newTracker, track, finishTracker, maxForDigits, fromPair,
 } from './gen.js';
 import {
-  flatten, weigher, buildModel, rater, focusFilter, focusShare, summaries, streaks,
-  gameSummary, population, dateKey,
+  flatten, weigher, rater, focusPool, summaries, streaks,
+  gameSummary, rangeOf, dateKey,
 } from './stats.js';
 import * as store from './store.js';
 import { calendar, problemGrid, summaryGrid, lineChart, legend, esc } from './charts.js';
@@ -18,7 +18,7 @@ function defaultPrefs() {
   return {
     v: 1, updatedAt: 0,
     settings: defaultSettings(),
-    view: { op: '*', metric: 'speed', mistakes: 'rate', grid: 'exact', source: 'all', estimates: true, scoreCfg: '', scoreSrc: 'all', speedOp: 'all' },
+    view: { op: '*', metric: 'speed', mistakes: 'rate', grid: 'exact', source: 'all', scoreCfg: '', scoreSrc: 'all', speedOp: 'all' },
     weighting: { windowOn: false, days: 30, ewa: false, half: 7 },
   };
 }
@@ -176,12 +176,11 @@ function renderSetupDigits() {
 function updateFocusHint() {
   const s = prefs.settings, el = $('#focus-hint');
   if (s.focus.kind === 'off') { el.textContent = ''; return; }
-  const noData = s.ops.filter(o => !attempts.some(a => a.o === o));
-  const pred = focusFilter(attempts, s, weighting(), prefs.view.mistakes);
-  const share = focusShare(pred, s);
-  let t = share == null ? '' : `About ${Math.round(share * 100)}% of the problems in your range qualify.`;
-  if (noData.length) t += ` No history yet for ${noData.map(o => OP_SYMBOL[o]).join(' ')}, so all of ${noData.length > 1 ? 'their' : 'its'} problems are included.`;
-  el.textContent = t.trim();
+  const f = focusPool(attempts, s, weighting(), prefs.view.mistakes);
+  if (!f.practiced) { el.textContent = 'Nothing practiced in this range yet.'; return; }
+  let t = `About ${Math.round(f.pool.length / f.practiced * 100)}% of the problems you’ve practiced qualify (${f.pool.length.toLocaleString()} of ${f.practiced.toLocaleString()}).`;
+  if (f.noData.length) t += ` ${f.noData.map(o => OP_SYMBOL[o]).join(' ')} not practiced yet.`;
+  el.textContent = t;
 }
 
 function wireSetup() {
@@ -222,10 +221,10 @@ function startGame() {
   if (!validate()) return;
   const s = JSON.parse(JSON.stringify(prefs.settings));
   if (s.mode === 'timed') delete s.count; else delete s.duration;
-  const accept = focusFilter(attempts, s, weighting(), prefs.view.mistakes);
+  const focus = focusPool(attempts, s, weighting(), prefs.view.mistakes);
   G = {
     id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-    settings: s, accept, p: [], score: 0, over: false, fallback: false,
+    settings: s, pool: focus ? focus.pool : null, p: [], score: 0, over: false, fallback: false,
     start: Date.now(), t0: performance.now(),
     deadline: s.mode === 'timed' ? performance.now() + s.duration * 1000 : null,
     cur: null, ans: '', tr: null, qStart: 0,
@@ -240,10 +239,10 @@ function startGame() {
 
 function nextQ() {
   if (G.settings.mode === 'count' && G.p.length >= G.settings.count) return endGame(false);
-  const { p, fallback } = nextProblem(G.settings, G.accept, G.cur);
+  const { p, fallback } = nextProblem(G.settings, G.pool, G.cur);
   if (fallback && !G.fallback) {
-    G.fallback = true; G.accept = null;
-    $('#g-note').textContent = 'No problems matched the focus filter, so the full range is being used.';
+    G.fallback = true; G.pool = null;
+    $('#g-note').textContent = 'Nothing matched the focus filter. Using the full range.';
   }
   G.cur = p; G.ans = answerOf(p); G.tr = newTracker(); G.qStart = performance.now();
   $('#g-problem').textContent = problemText(p).replace(/[-*/]/g, m => OP_SYMBOL[m]);
@@ -306,7 +305,7 @@ function renderResults(g) {
   const parts = [s.ops.map(o => OP_SYMBOL[o]).join(' '), s.mode === 'timed' ? `${s.duration} s` : `${s.count} problems`];
   if (isZetamacDefault(s)) parts.unshift('Zetamac defaults');
   if (s.focus && s.focus.kind !== 'off') parts.push(`focus: ${s.focus.kind} ≤ ${s.focus.max}`);
-  if (g.aborted) parts.push('ended early, not counted in score charts');
+  if (g.aborted) parts.push('ended early');
   $('#r-sub').textContent = parts.join(' · ');
   $('#r-stats').innerHTML = statTiles([
     ['Solved', `${sm.score} of ${sm.n}`],
@@ -435,20 +434,15 @@ function filteredAttempts() {
   const src = prefs.view.source;
   return src === 'all' ? attempts : attempts.filter(a => a.src === src);
 }
-function cellHtml(o, x, y, c, est, rating, metric) {
+function cellHtml(o, x, y, c, rating) {
   const p = fromPair(o, x, y);
   let h = `<b>${esc(sym(problemText(p)))} = ${esc(answerOf(p))}</b><br>`;
-  if (c) {
-    const tt = Math.exp(c.tS / c.tW);
-    h += `${c.n} attempt${c.n > 1 ? 's' : ''}, ${c.solved} solved<br>Typical time ${fmtSec(tt)}<br>`;
-    const total = [...c.wrongs.values()].reduce((s, v) => s + v, 0);
-    h += `Wrong entries: ${(c.wC / c.tW).toFixed(2)} per attempt (${total} total)`;
-    if (total) {
-      const top = [...c.wrongs.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
-      h += `<br>Typed: ${top.map(([v, n]) => esc(v) + (n > 1 ? ` ×${n}` : '')).join(', ')}`;
-    }
-  } else {
-    h += `No attempts yet.<br>Estimated from similar problems: ${metric === 'speed' ? fmtSec(Math.exp(est)) : est.toFixed(2) + ' wrong per attempt'}`;
+  h += `${c.n} attempt${c.n > 1 ? 's' : ''}, ${c.solved} solved<br>Typical time ${fmtSec(Math.exp(c.tS / c.tW))}<br>`;
+  const total = [...c.wrongs.values()].reduce((s, v) => s + v, 0);
+  h += `Wrong entries: ${(c.wC / c.tW).toFixed(2)} per attempt (${total} total)`;
+  if (total) {
+    const top = [...c.wrongs.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+    h += `<br>Typed: ${top.map(([v, n]) => esc(v) + (n > 1 ? ` ×${n}` : '')).join(', ')}`;
   }
   if (rating != null) h += `<br>Rating ${rating} of 5`;
   return h;
@@ -467,36 +461,31 @@ function renderHeatmaps() {
   $('#w-days').disabled = !w.windowOn;
   $('#w-half').disabled = !w.ewa;
   $('#hm-mist-wrap').style.visibility = v.metric === 'mistakes' ? 'visible' : 'hidden';
-  $('#hm-est').checked = v.estimates;
   const metric = v.metric === 'speed' ? 'speed' : v.mistakes;
-  $('#hm-est').disabled = metric === 'count';
 
   const o = v.op;
   const atts = filteredAttempts();
   const wf = weigher(weighting());
   const s = prefs.settings;
-  const { model, rate } = rater(atts, o, metric, wf, s);
-  const showEst = v.estimates && metric !== 'count';
+  const { model, rate } = rater(atts, o, metric, wf);
   const gridHost = $('#hm-grid'), sumHost = $('#hm-sum');
-  const measure = metric === 'speed' ? 'speed' : metric === 'rate' ? 'wrong entries per attempt' : 'total wrong entries';
   gridHost.hidden = v.grid !== 'exact';
   sumHost.hidden = v.grid !== 'digits';
-  $('#hm-legend .estkey').hidden = !showEst;
 
   if (!model.hasData) {
-    $('#hm-caption').textContent = `No ${OP_NAME[o].toLowerCase()} attempts in this window yet.`;
+    $('#hm-caption').textContent = `No ${OP_NAME[o].toLowerCase()} yet.`;
     gridHost.innerHTML = ''; sumHost.innerHTML = ''; $('#hm-weak').innerHTML = '';
     return;
   }
 
   if (v.grid === 'exact') {
-    const pop = population(o, s);
+    const pop = rangeOf(o, s);
     const nx = pop.x1 - pop.x0 + 1, ny = pop.y1 - pop.y0 + 1;
     if (nx > 160 || ny > 160) {
-      $('#hm-caption').textContent = `Your current ${o === '+' || o === '-' ? 'addition' : 'multiplication'} range is too large to draw every problem (${nx.toLocaleString()} × ${ny.toLocaleString()}). Use the digit-steps view, or narrow the range in Settings.`;
+      $('#hm-caption').textContent = `Your current ${o === '+' || o === '-' ? 'addition' : 'multiplication'} range is too large to draw every problem (${nx.toLocaleString()} × ${ny.toLocaleString()}). Use Digit steps.`;
       gridHost.innerHTML = '';
     } else {
-      $('#hm-caption').textContent = `${OP_NAME[o]}, ${measure}. Rows are the ${AXES[o][0]}, columns the ${AXES[o][1]}, covering your current settings range. Colors compare each problem with the rest of ${OP_NAME[o].toLowerCase()}.`;
+      $('#hm-caption').textContent = '';
       const rows = [], cols = [];
       for (let x = pop.x0; x <= pop.x1; x++) rows.push(x);
       for (let y = pop.y0; y <= pop.y1; y++) cols.push(y);
@@ -504,15 +493,14 @@ function renderHeatmaps() {
         rows, cols, rowLabel: AXES[o][0], colLabel: AXES[o][1],
         getCell: (x, y) => {
           const c = model.own.get(x + '|' + y);
-          if (!c && !showEst) return null;
-          const est = model.estimate(x, y);
+          if (!c) return null;
           const r = rate(x, y);
-          return { rating: r, estimated: !c, html: cellHtml(o, x, y, c, est, r, metric) };
+          return { rating: r, html: cellHtml(o, x, y, c, r) };
         },
       });
     }
   } else {
-    $('#hm-caption').textContent = `${OP_NAME[o]}, ${measure}, grouped by the digits involved. These fill in quickly and show patterns such as a slow carry or a weak times-table row. Colors compare cells within each grid.`;
+    $('#hm-caption').textContent = '';
     const sums = summaries(atts, o, metric, wf);
     sumHost.innerHTML = sums.map((_, i) => `<div><h4></h4><div class="sg" data-i="${i}"></div></div>`).join('');
     sums.forEach((sg, i) => {
@@ -524,8 +512,8 @@ function renderHeatmaps() {
 
   // Weakest problems you have actually attempted.
   const weak = [...model.own.values()]
-    .map(c => ({ c, est: model.estimate(c.x, c.y), r: rate(c.x, c.y) }))
-    .sort((a, b) => b.est - a.est).slice(0, 12);
+    .map(c => ({ c, v: model.value(c.x, c.y), r: rate(c.x, c.y) }))
+    .sort((a, b) => b.v - a.v).slice(0, 12);
   $('#hm-weak').innerHTML = weak.length ? table(['Problem', 'Attempts', 'Typical time', 'Wrong / attempt', 'Typed', 'Rating'], weak.map(({ c, r }) => {
     const p = fromPair(o, c.x, c.y);
     const typed = [...c.wrongs.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([val, n]) => esc(val) + (n > 1 ? ` ×${n}` : '')).join(', ');
@@ -537,7 +525,6 @@ function wireHeatmaps() {
   const seg = (id, key) => $$(id + ' button').forEach(b => b.addEventListener('click', () => { prefs.view[key] = b.dataset.v; savePrefs(); renderHeatmaps(); }));
   seg('#hm-op', 'op'); seg('#hm-metric', 'metric'); seg('#hm-view', 'grid'); seg('#hm-src', 'source');
   $$('#hm-mist button').forEach(b => b.addEventListener('click', () => { prefs.view.mistakes = b.dataset.v; savePrefs(); renderHeatmaps(); updateFocusHint(); }));
-  $('#hm-est').addEventListener('change', () => { prefs.view.estimates = $('#hm-est').checked; savePrefs(); renderHeatmaps(); });
   const wchange = () => { savePrefs(); renderHeatmaps(); updateFocusHint(); };
   $$('#w-window button').forEach(b => b.addEventListener('click', () => { prefs.weighting.windowOn = b.dataset.v === 'days'; wchange(); }));
   $$('#w-ewa button').forEach(b => b.addEventListener('click', () => { prefs.weighting.ewa = b.dataset.v === 'on'; wchange(); }));
@@ -569,7 +556,7 @@ function renderSpeed() {
 function renderTable() {
   const groups = new Map();
   for (const a of attempts) {
-    const k = `${a.o}|${String(a.x).length}|${String(a.y).length}`;
+    const k = `${a.o}|${String(a.a).length}|${String(a.b).length}`;
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(a);
   }
@@ -583,7 +570,7 @@ function renderTable() {
     const recent = solved.length ? avg(solved.slice(-Math.max(1, Math.ceil(solved.length * 0.3)))) : null;
     const best = solved.length ? Math.min(...solved.map(a => a.t)) / 1000 : null;
     const first = list.filter(a => a.s && a.w === 0).length / list.length;
-    const label = `${OP_SYMBOL[o]}  ${dx}-digit ${o === '-' ? 'subtracted' : o === '/' ? 'divisor' : 'and'} ${dy}-digit${o === '-' || o === '/' ? ' answer' : ''}`;
+    const label = `${dx}-digit ${OP_SYMBOL[o]} ${dy}-digit`;
     return { o, label, n: list.length, best, recent, first, delta, sort: OPS.indexOf(o) * 100 + Number(dx) * 10 + Number(dy) };
   }).sort((a, b) => a.sort - b.sort);
   if (!rows.length) { $('#p-table').innerHTML = '<p class="empty">No problems recorded yet.</p>'; return; }
@@ -591,7 +578,7 @@ function renderTable() {
     const cls = r.delta == null ? '' : r.delta < -3 ? 'good' : r.delta > 3 ? 'badc' : '';
     const dTxt = r.delta == null ? '—' : (r.delta > 0 ? '+' : '') + r.delta.toFixed(0) + '%';
     return [esc(r.label), r.n.toLocaleString(), fmtSec(r.best), fmtSec(r.recent), Math.round(r.first * 100) + '%', `<span class="${cls}">${dTxt}</span>`];
-  }), [1, 2, 3, 4, 5]) + '<p class="note" style="margin-top:10px">Trend compares the later half of your solved problems with the earlier half. Negative means faster.</p>';
+  }), [1, 2, 3, 4, 5]);
 }
 
 // ---------------------------------------------------------------------------
@@ -612,9 +599,9 @@ async function renderDataStatus() {
   const el = $('#d-status');
   const pend = await store.pendingCount();
   const u = store.currentUser();
-  if (!store.cloudConfigured) el.textContent = `${games.length} games saved in this browser only. Cloud sync is not set up.`;
-  else if (!u) el.textContent = `${games.length} games saved in this browser only. Sign in to keep them in your account and see them on other devices.`;
-  else el.textContent = `${games.length} games in your account.` + (pend ? ` ${pend} waiting to upload.` : ' Everything is uploaded.');
+  if (!store.cloudConfigured) el.textContent = `${games.length} games, this browser only.`;
+  else if (!u) el.textContent = `${games.length} games, this browser only. Sign in to sync.`;
+  else el.textContent = `${games.length} games` + (pend ? `, ${pend} waiting to upload.` : ', all synced.');
 }
 
 function validGame(g) {
@@ -700,8 +687,8 @@ let loggerVersion = null;
 let bridgeQueue = Promise.resolve();
 function renderLogger() {
   $('#logger-status').innerHTML = loggerVersion
-    ? `Logger installed (v${esc(loggerVersion)}).`
-    : 'Logger not detected. <a href="userscript/zetamac-logger.user.js">Install the userscript</a> (needs Tampermonkey; see the README).';
+    ? 'Logger installed'
+    : '<a href="userscript/zetamac-logger.user.js">Install logger</a>';
 }
 window.addEventListener('message', e => {
   if (e.origin !== location.origin || !e.data || e.data.source !== 'ma-userscript') return;
@@ -731,7 +718,7 @@ async function onUserChange() {
     if (n && confirm(`${n} game${n > 1 ? 's were' : ' was'} saved in this browser before you signed in. Add ${n > 1 ? 'them' : 'it'} to your account?`)) {
       await store.adoptLocalGames();
     }
-    try { await store.sync(applyRemotePrefs); } catch (e) { console.warn('sync failed', e); toast('Could not reach the cloud. Games are saved here and will upload later.'); }
+    try { await store.sync(applyRemotePrefs); } catch (e) { console.warn('sync failed', e); toast('Offline. Games will upload later.'); }
     await reload();
   }
   ready = true;
@@ -751,7 +738,7 @@ async function boot() {
     await store.initCloud();
   } catch (e) {
     console.error(e);
-    toast('Cloud sync could not start; saving in this browser for now.');
+    toast('Sync unavailable. Saving in this browser.');
     await onUserChange();
   }
 }
