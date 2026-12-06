@@ -1,6 +1,6 @@
 // Statistics: flattening games into attempts, time weighting, per-problem
 // results, 1-5 ratings, focus pools and the digit-step summaries.
-import { pairOf, fromPair, OPS } from './gen.js?v=6b14a9ad';
+import { pairOf, fromPair, OPS } from './gen.js?v=6b14abf1';
 
 const DAY = 86400000;
 
@@ -163,7 +163,7 @@ export function focusFilter(attempts, settings, weighting, mistakesMetric) {
 
 // ---------------------------------------------------------------------------
 // Digit-step summaries: small grids that fill quickly.
-export function summaries(attempts, o, metric, weightFn) {
+export function summaries(attempts, o, metric, weightFn, settings) {
   const defs = [];
   if (o === '+') defs.push(
     { title: 'Ones digits (left vs right)', rows: 'left ones digit', cols: 'right ones digit', key: a => [d(a.x, 0), d(a.y, 0)] },
@@ -199,6 +199,12 @@ export function summaries(attempts, o, metric, weightFn) {
       if (rowsSet.length && rowsSet.every(v => v <= 20)) {
         const lo = Math.min(...rowsSet), hi = Math.max(...rowsSet);
         rows = []; for (let v = lo; v <= hi; v++) rows.push(v);
+      }
+      if (!rows.length) {
+        const r = settings ? rangeOf(o, settings) : null;
+        rows = [];
+        if (r && r.x1 - r.x0 <= 18) for (let v = r.x0; v <= r.x1; v++) rows.push(v);
+        else for (let v = 0; v <= 9; v++) rows.push(v);
       }
     } else rows = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
     return { ...def, cells, rows, cols: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], colsLabel: def.cols, rowsLabel: def.rows, rating: e => scale(val(e)), value: val };

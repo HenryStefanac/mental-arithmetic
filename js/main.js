@@ -1,13 +1,13 @@
 import {
   OPS, OP_SYMBOL, OP_NAME, ZETAMAC, defaultSettings, isZetamacDefault, nextProblem, answerOf,
   problemText, newTracker, track, finishTracker, maxForDigits, fromPair,
-} from './gen.js?v=6b14a9ad';
+} from './gen.js?v=6b14abf1';
 import {
   flatten, weigher, rater, focusFilter, summaries, streaks,
   gameSummary, rangeOf, dateKey,
-} from './stats.js?v=6b14a9ad';
-import * as store from './store.js?v=6b14a9ad';
-import { calendar, problemGrid, summaryGrid, lineChart, legend, esc } from './charts.js?v=6b14a9ad';
+} from './stats.js?v=6b14abf1';
+import * as store from './store.js?v=6b14abf1';
+import { calendar, problemGrid, summaryGrid, lineChart, legend, esc } from './charts.js?v=6b14abf1';
 
 const $ = sel => document.querySelector(sel);
 const $$ = sel => [...document.querySelectorAll(sel)];
@@ -74,6 +74,7 @@ async function reload() {
 // Views
 function show(view) {
   for (const id of ['setup', 'game', 'results', 'progress']) $('#v-' + id).hidden = id !== view;
+  $('main').classList.toggle('wide', view === 'progress');
   $$('nav button').forEach(b => b.classList.toggle('on', (b.dataset.nav === 'practice' && view !== 'progress') || (b.dataset.nav === 'progress' && view === 'progress')));
   if (view === 'progress') renderProgress();
   window.scrollTo(0, 0);
@@ -428,12 +429,6 @@ function renderScores() {
 }
 
 // --- heatmaps -------------------------------------------------------------
-const AXES = {
-  '+': ['first number', 'second number'],
-  '-': ['number subtracted', 'answer'],
-  '*': ['first number', 'second number'],
-  '/': ['divisor', 'answer'],
-};
 function cellHtml(o, x, y, c, rating) {
   const p = fromPair(o, x, y);
   let h = `<b>${esc(sym(problemText(p)))} = ${esc(answerOf(p))}</b><br>`;
@@ -448,13 +443,14 @@ function cellHtml(o, x, y, c, rating) {
   return h;
 }
 
-let heatP = 300;
+let heatP = 200;
 // Pick the heatmap size so the progress page fits the window without scrolling.
 function fitHeatmaps() {
   if ($('#v-progress').hidden || window.innerWidth < 900) return;
-  const bottom = $('#p-data').getBoundingClientRect().bottom + window.scrollY + 12;
-  const P = Math.round(Math.max(160, Math.min(340, heatP - (bottom - window.innerHeight))));
-  if (Math.abs(P - heatP) > 2) { heatP = P; drawHeatmaps(); }
+  const extra = $('main').getBoundingClientRect().bottom + window.scrollY - window.innerHeight;
+  // Two rows of boxes: the page grows by 2 px for every 1 px of box.
+  const P = Math.round(Math.max(90, Math.min(260, heatP - extra / 2)));
+  if (Math.abs(P - heatP) > 1) { heatP = P; drawHeatmaps(); }
 }
 
 function renderHeatmaps(fit = true) {
@@ -462,9 +458,11 @@ function renderHeatmaps(fit = true) {
   if (fit) fitHeatmaps();
 }
 
+// All four operations at once, every box the same size.
+//   Every problem: 2 x 2 (+ -, x /).  Digit steps: ones row and tens row, one column per operation.
 function drawHeatmaps() {
   const v = prefs.view;
-  for (const [id, key] of [['#hm-op', 'op'], ['#hm-metric', 'metric'], ['#hm-mist', 'mistakes'], ['#hm-view', 'grid']]) {
+  for (const [id, key] of [['#hm-metric', 'metric'], ['#hm-mist', 'mistakes'], ['#hm-view', 'grid']]) {
     $$(id + ' button').forEach(b => b.classList.toggle('on', b.dataset.v === v[key]));
   }
   const w = prefs.weighting;
@@ -476,70 +474,59 @@ function drawHeatmaps() {
   $('#w-half').disabled = !w.ewa;
   $('#hm-mist-wrap').style.visibility = v.metric === 'mistakes' ? 'visible' : 'hidden';
   const metric = v.metric === 'speed' ? 'speed' : v.mistakes;
-
-  const o = v.op;
-  const atts = attempts;
   const wf = weigher(weighting());
   const s = prefs.settings;
-  const { model, rate } = rater(atts, o, metric, wf);
-  const gridHost = $('#hm-grid'), sumHost = $('#hm-sum');
-  gridHost.hidden = v.grid !== 'exact';
-  sumHost.hidden = v.grid !== 'digits';
-  // Every heatmap box is the same size: one box for every problem, two for
-  // digit steps. The size is chosen so the page fits the window.
-  const GAP = 32, TITLE = 22;
-  const area = $('#hm-area');
-  area.style.width = '';
-  const avail = area.clientWidth || 900;
-  const twoUp = 2 * (heatP + 44) + GAP <= avail;
-  const P = Math.min(heatP, avail - 44);
-  const boxW = P + 44, boxH = P + TITLE;
-  area.style.width = (v.grid === 'digits' && twoUp ? 2 * boxW + GAP : boxW) + 'px';
 
-  if (!model.hasData) {
-    $('#hm-caption').textContent = `No ${OP_NAME[o].toLowerCase()} yet.`;
-    gridHost.innerHTML = ''; sumHost.innerHTML = '';
-    return;
-  }
+  const GAP = 24;
+  const host = $('#hm-boxes');
+  const avail = $('#hm-area').clientWidth || 1200;
+  const P = Math.max(60, Math.min(heatP, Math.floor((avail - 3 * GAP) / 4) - 44));
+  const size = { width: P + 44, height: P };
+  const digits = v.grid === 'digits';
+  host.style.gridTemplateColumns = `repeat(${digits ? 4 : 2}, ${size.width}px)`;
+  host.style.gap = GAP + 'px';
 
-  if (v.grid === 'exact') {
-    const pop = rangeOf(o, s);
-    const nx = pop.x1 - pop.x0 + 1, ny = pop.y1 - pop.y0 + 1;
-    if (nx > 160 || ny > 160) {
-      $('#hm-caption').textContent = `Your current ${o === '+' || o === '-' ? 'addition' : 'multiplication'} range is too large to draw every problem (${nx.toLocaleString()} × ${ny.toLocaleString()}). Use Digit steps.`;
-      gridHost.innerHTML = '';
-    } else {
-      $('#hm-caption').textContent = '';
-      const rows = [], cols = [];
-      for (let x = pop.x0; x <= pop.x1; x++) rows.push(x);
-      for (let y = pop.y0; y <= pop.y1; y++) cols.push(y);
-      problemGrid(gridHost, {
-        rows, cols, rowLabel: AXES[o][0], colLabel: AXES[o][1],
-        getCell: (x, y) => {
-          const c = model.own.get(x + '|' + y);
-          if (!c) return null;
-          const r = rate(x, y);
-          return { rating: r, html: cellHtml(o, x, y, c, r) };
-        },
-        width: boxW, height: boxH,
-      });
+  const boxes = [];
+  if (!digits) {
+    for (const o of OPS) {
+      boxes.push({ title: OP_SYMBOL[o], draw: el => {
+        const { model, rate } = rater(attempts, o, metric, wf);
+        const r = rangeOf(o, s);
+        const nx = r.x1 - r.x0 + 1, ny = r.y1 - r.y0 + 1;
+        if (nx > 2 * P || ny > 2 * P) {
+          el.innerHTML = `<p class="empty" style="height:${P + 22}px">Range too large. Use Digit steps.</p>`;
+          return;
+        }
+        const rows = [], cols = [];
+        for (let x = r.x0; x <= r.x1; x++) rows.push(x);
+        for (let y = r.y0; y <= r.y1; y++) cols.push(y);
+        problemGrid(el, {
+          rows, cols, ...size,
+          getCell: (x, y) => {
+            const c = model.own.get(x + '|' + y);
+            if (!c) return null;
+            const rt = rate(x, y);
+            return { rating: rt, html: cellHtml(o, x, y, c, rt) };
+          },
+        });
+      } });
     }
   } else {
-    $('#hm-caption').textContent = '';
-    const sums = summaries(atts, o, metric, wf);
-    sumHost.innerHTML = sums.map((_, i) => `<div><h4></h4><div class="sg" data-i="${i}"></div></div>`).join('');
-    const size = { width: boxW, height: P };
-    sums.forEach((sg, i) => {
-      sumHost.querySelectorAll('h4')[i].textContent = sg.title;
-      summaryGrid(sumHost.querySelector(`.sg[data-i="${i}"]`), sg, (r, c, e) =>
-        `<b>${esc(sg.rowsLabel)} ${esc(r)}, ${esc(sg.colsLabel)} ${esc(c)}</b><br>${e.n} attempt${e.n > 1 ? 's' : ''}<br>Typical time ${fmtSec(Math.exp(e.tS / e.tW))}<br>Wrong entries ${(e.wC / e.tW).toFixed(2)} per attempt<br>Rating ${sg.rating(e)} of 5`, size);
-    });
+    const sums = Object.fromEntries(OPS.map(o => [o, summaries(attempts, o, metric, wf, s)]));
+    for (const k of [0, 1]) for (const o of OPS) {
+      const sg = sums[o][k];
+      boxes.push({ title: `${OP_SYMBOL[o]} ${k ? 'tens' : 'ones'}`, draw: el => summaryGrid(el, sg, (r, c, e) =>
+        `<b>${esc(sg.rowsLabel)} ${esc(r)}, ${esc(sg.colsLabel)} ${esc(c)}</b><br>${e.n} attempt${e.n > 1 ? 's' : ''}<br>Typical time ${fmtSec(Math.exp(e.tS / e.tW))}<br>Wrong entries ${(e.wC / e.tW).toFixed(2)} per attempt<br>Rating ${sg.rating(e)} of 5`, size) });
+    }
   }
+  host.innerHTML = boxes.map(() => '<div class="hbox"><h4></h4><div class="hb"></div></div>').join('');
+  const els = host.querySelectorAll('.hbox');
+  boxes.forEach((bx, i) => { els[i].querySelector('h4').textContent = bx.title; bx.draw(els[i].querySelector('.hb')); });
 }
 
 function wireHeatmaps() {
   const seg = (id, key) => $$(id + ' button').forEach(b => b.addEventListener('click', () => { prefs.view[key] = b.dataset.v; savePrefs(); renderHeatmaps(); }));
-  seg('#hm-op', 'op'); seg('#hm-metric', 'metric'); seg('#hm-view', 'grid');
+  seg('#hm-metric', 'metric'); seg('#hm-view', 'grid');
   $$('#hm-mist button').forEach(b => b.addEventListener('click', () => { prefs.view.mistakes = b.dataset.v; savePrefs(); renderHeatmaps(); updateFocusHint(); }));
   const wchange = () => { savePrefs(); renderSummary(); renderHeatmaps(); updateFocusHint(); };
   $$('#w-window button').forEach(b => b.addEventListener('click', () => { prefs.weighting.windowOn = b.dataset.v === 'days'; wchange(); }));

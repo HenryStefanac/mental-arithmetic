@@ -7,8 +7,8 @@
 <meta name="description" content="Timed arithmetic practice with per-problem speed and mistake heatmaps.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/style.css?v=6b14a9ad">
-<script type="module" src="js/main.js?v=6b14a9ad"></script>
+<link rel="stylesheet" href="css/style.css?v=6b14abf1">
+<script type="module" src="js/main.js?v=6b14abf1"></script>
 </head>
 <body>
 <header class="top">
@@ -154,7 +154,6 @@
     <div class="block">
       <div class="head"><h3>Problem heatmaps</h3><div class="legend" id="hm-legend">Worst <i class="sw r1"></i><i class="sw r2"></i><i class="sw r3"></i><i class="sw r4"></i><i class="sw r5"></i> Best</div></div>
       <div class="controls">
-        <div class="seg" id="hm-op"><button type="button" data-v="+">+</button><button type="button" data-v="-">&minus;</button><button type="button" data-v="*">&times;</button><button type="button" data-v="/">&divide;</button></div>
         <div class="seg" id="hm-metric"><button type="button" data-v="speed">Speed</button><button type="button" data-v="mistakes">Mistakes</button></div>
         <span id="hm-mist-wrap"><span class="seg" id="hm-mist"><button type="button" data-v="rate">Rate</button><button type="button" data-v="count">Count</button></span></span>
         <div class="seg" id="hm-view"><button type="button" data-v="exact">Every problem</button><button type="button" data-v="digits">Digit steps</button></div>
@@ -163,10 +162,8 @@
         <span class="unit">Window</span><div class="seg" id="w-window"><button type="button" data-v="all">All time</button><button type="button" data-v="days">Last</button></div><input type="number" id="w-days" min="1" max="3650"><span class="unit">days</span>
         <span class="unit spaced">Weighting</span><div class="seg" id="w-ewa"><button type="button" data-v="off">Off</button><button type="button" data-v="on">EWA</button></div><span class="unit">half-life</span><input type="number" id="w-half" min="0.25" max="3650" step="0.25"><span class="unit">days</span>
       </div>
-      <p class="note" id="hm-caption"></p>
       <div class="hm-area" id="hm-area">
-        <div id="hm-grid"></div>
-        <div class="summaries" id="hm-sum"></div>
+        <div class="hm-boxes" id="hm-boxes"></div>
       </div>
     </div>
 

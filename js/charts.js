@@ -1,5 +1,5 @@
 // Charts: activity calendar, problem grids, line charts, tooltip.
-import { dateKey, dayDiff } from './stats.js?v=6b14a9ad';
+import { dateKey, dayDiff } from './stats.js?v=6b14abf1';
 
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -73,15 +73,15 @@ export function ratingColors() {
 }
 
 // Exact problem grid on a canvas. getCell(x, y) -> null | { rating, html }
-export function problemGrid(host, { rows, cols, rowLabel, colLabel, getCell, width, height }) {
+export function problemGrid(host, { rows, cols, getCell, width, height }) {
   const colors = ratingColors();
   const left = 36, top = 22, right = 8;
   const pw = width - left - right, ph = height;
   const stepX = pw / cols.length, stepY = ph / rows.length;
   const gapX = stepX > 7 ? 1 : 0, gapY = stepY > 7 ? 1 : 0;
-  const W = width, H = top + ph;
+  const W = width, H = top + ph + 6;
   const dpr = window.devicePixelRatio || 1;
-  host.innerHTML = `<div class="gridlabel">${esc(colLabel)} &rarr;</div><canvas></canvas><div class="gridlabel">&uarr; ${esc(rowLabel)}</div>`;
+  host.innerHTML = '<canvas></canvas>';
   const cv = host.querySelector('canvas');
   cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
   const ctx = cv.getContext('2d');
@@ -89,13 +89,15 @@ export function problemGrid(host, { rows, cols, rowLabel, colLabel, getCell, wid
   ctx.font = `10px ${css('--font-num') || 'monospace'}`;
   ctx.fillStyle = css('--ink-2');
   ctx.textBaseline = 'middle';
-  const every = (n, step) => step >= 22 ? 1 : n > 40 ? 10 : n > 15 ? 5 : step >= 12 ? 1 : 2;
-  const ce = every(cols.length, stepX), re = every(rows.length, stepY);
   const xAt = j => Math.round(left + j * stepX), yAt = i => Math.round(top + i * stepY);
+  // Label every k-th value, with k chosen so labels don't collide.
+  const every = (step, gap) => [1, 2, 5, 10, 20, 25, 50, 100, 200, 500].find(k => k * step >= gap) || 1000;
+  const ce = every(stepX, 22), re = every(stepY, 12);
+  const show = (v, i, k, step, gap) => Number(v) % k === 0 || (i === 0 && (k - (Number(v) % k)) * step >= gap);
   ctx.textAlign = 'center';
-  cols.forEach((v, j) => { if (j === 0 || Number(v) % ce === 0) ctx.fillText(String(v), left + (j + 0.5) * stepX, 10); });
+  cols.forEach((v, j) => { if (show(v, j, ce, stepX, 22)) ctx.fillText(String(v), left + (j + 0.5) * stepX, 10); });
   ctx.textAlign = 'right';
-  rows.forEach((v, i) => { if (i === 0 || Number(v) % re === 0) ctx.fillText(String(v), left - 6, top + (i + 0.5) * stepY); });
+  rows.forEach((v, i) => { if (show(v, i, re, stepY, 12)) ctx.fillText(String(v), left - 6, top + (i + 0.5) * stepY); });
   const cells = rows.map(x => cols.map(y => getCell(x, y)));
   for (let i = 0; i < rows.length; i++) {
     for (let j = 0; j < cols.length; j++) {
@@ -119,7 +121,7 @@ export function problemGrid(host, { rows, cols, rowLabel, colLabel, getCell, wid
 export function summaryGrid(host, s, html, { width, height }) {
   const left = 36, top = 22, right = 8;
   const stepX = (width - left - right) / s.cols.length, stepY = height / s.rows.length;
-  const W = width, H = top + height;
+  const W = width, H = top + height + 6;
   let g = '';
   s.cols.forEach((c, j) => { g += `<text x="${(left + (j + 0.5) * stepX).toFixed(1)}" y="13" class="ax" text-anchor="middle">${c}</text>`; });
   s.rows.forEach((r, i) => {
@@ -130,7 +132,7 @@ export function summaryGrid(host, s, html, { width, height }) {
       g += `<rect x="${(left + j * stepX).toFixed(1)}" y="${(top + i * stepY).toFixed(1)}" width="${(stepX - 2).toFixed(1)}" height="${(stepY - 2).toFixed(1)}" rx="2" class="${cls}" data-tip="${r}|${c}"/>`;
     });
   });
-  host.innerHTML = `<div class="gridlabel">${esc(s.colsLabel)} &rarr;</div><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg><div class="gridlabel">&uarr; ${esc(s.rowsLabel)}</div>`;
+  host.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg>`;
   bindTips(host, key => {
     const [r, c] = key.split('|');
     const e = s.cells.get(key);

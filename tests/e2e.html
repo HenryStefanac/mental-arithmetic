@@ -74,11 +74,11 @@ try {
   await sleep(100);
   ok($('#p-cal svg rect'), 'activity calendar drawn');
   ok($('#p-stats').textContent.includes('Games'), 'summary tiles drawn');
-  ok($('#hm-grid canvas'), 'exact multiplication heatmap drawn');
+  ok(d.querySelectorAll('#hm-boxes canvas').length === 4, 'four every-problem heatmaps drawn');
   ok(!$('#hm-weak') && !$('#p-table'), 'no weakest / by-difficulty tables');
   d.querySelector('#hm-view button[data-v="digits"]').click();
   await sleep(50);
-  ok($('#hm-sum svg'), 'digit-step summaries drawn');
+  ok(d.querySelectorAll('#hm-boxes svg').length === 8, 'eight digit-step heatmaps drawn');
   d.querySelector('#hm-metric button[data-v="mistakes"]').click();
   d.querySelector('#hm-mist button[data-v="count"]').click();
   await sleep(50);

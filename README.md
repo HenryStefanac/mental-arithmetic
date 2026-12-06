@@ -18,8 +18,10 @@ Live site: https://henrystefanac.github.io/mental-arithmetic/
 
 ### How the heatmaps work
 
+All four operations are shown at once.
+
 - **Every problem.** One cell per exact problem you've done. Rows and columns are the two numbers drawn from the ranges: for subtraction, the number subtracted and the answer; for division, the divisor and the answer.
-- **Digit steps.** Your results grouped by ones-digit pairs (carries and borrows), tens-digit pairs, and multiplier × digit.
+- **Digit steps.** Your results grouped by ones digits (top row) and tens digits (bottom row): carries and borrows for + and −, multiplier × digit for × and ÷.
 
 Ratings compare only problems you've actually done, within the same operation. Problems you haven't done have no rating and are never guessed. **Window** limits history to the last *n* days. **Weighting** set to EWA fades older attempts with a half-life you choose. The same settings decide which problems Focus practice picks.
 

@@ -46,7 +46,8 @@ nav button:hover { color: var(--ink); }
 nav button.on { color: var(--ink); background: var(--line); }
 .account { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--ink-2); }
 
-main { max-width: 980px; margin: 0 auto; padding: 0 20px 64px; }
+main { max-width: 980px; margin: 0 auto; padding: 0 20px 64px; text-align: center; }
+main.wide { padding-bottom: 8px; }
 .block { padding: 20px 0; border-top: 1px solid var(--line); }
 .block.first { border-top: 0; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
@@ -56,10 +57,10 @@ h2 { font-size: 20px; font-weight: 600; margin: 0; }
 h3 { font-size: 15px; font-weight: 600; margin: 0 0 10px; }
 h3.sub { margin-top: 24px; }
 .note { color: var(--ink-2); font-size: 13.5px; margin: 0 0 10px; }
-.row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.row { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
 .row + .row { margin-top: 10px; }
 .row.tight { gap: 6px; }
-.row.between { justify-content: space-between; }
+.row.between { justify-content: center; gap: 20px; }
 .unit { color: var(--ink-2); font-size: 13.5px; }
 .warn { color: var(--danger); font-size: 13.5px; }
 a { color: inherit; text-underline-offset: 3px; }
@@ -87,17 +88,17 @@ input[type=number] { width: 96px; font-variant-numeric: tabular-nums; }
 input.bad { border-color: var(--danger); }
 label.check { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; cursor: pointer; }
 
-.ops { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px 16px; }
+.ops { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 36px; }
 .ops label { display: flex; align-items: baseline; gap: 8px; cursor: pointer; }
 .ops .sym { font-family: var(--font-num); width: 14px; text-align: center; }
 .ops .note { margin: 0; }
 
-.ranges { display: flex; align-items: flex-start; gap: 12px 18px; flex-wrap: wrap; }
-.operand { display: flex; flex-direction: column; gap: 6px; }
+.ranges { display: flex; align-items: flex-start; justify-content: center; gap: 12px 18px; flex-wrap: wrap; }
+.operand { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .operand .lim { display: flex; align-items: center; gap: 6px; }
 .operand .lim input { width: 118px; }
 .ranges .opsym { font: 20px var(--font-num); padding-top: 3px; }
-.digits { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); }
+.digits { display: flex; align-items: center; justify-content: center; gap: 2px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); }
 .digits span { margin-right: 4px; }
 .digits button { font: 12px var(--font-num); padding: 1px 0; width: 22px; border-radius: 4px; border-color: var(--line); }
 .digits button.on { background: var(--sel-bg); color: var(--sel-ink); border-color: var(--sel-bg); }
@@ -133,7 +134,7 @@ td.wrap { white-space: normal; text-align: left; }
 .filters label { font-size: 13px; color: var(--ink-2); display: flex; flex-direction: column; gap: 4px; }
 .filters label.check { flex-direction: row; color: var(--ink); padding-bottom: 6px; }
 .flabel { display: block; font-size: 13px; color: var(--ink-2); margin-bottom: 4px; }
-.legend { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2); margin: 8px 0; }
+.legend { display: flex; align-items: center; justify-content: center; gap: 4px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2); margin: 8px 0; }
 .legend span { display: inline-flex; align-items: center; gap: 5px; margin-right: 12px; }
 .legend .sep { width: 14px; }
 .sw { display: inline-block; width: 11px; height: 11px; border-radius: 2px; }
@@ -141,6 +142,7 @@ td.wrap { white-space: normal; text-align: left; }
 
 /* charts */
 .scrollx { overflow-x: auto; }
+#p-cal svg { display: block; margin: 0 auto; }
 svg { display: block; }
 .ax { font: 10.5px var(--font-num); fill: var(--ink-2); }
 .grid { stroke: var(--line); stroke-width: 1; }
@@ -161,23 +163,22 @@ rect.r3, .sw.r3 { fill: var(--r3); background: var(--r3); }
 rect.r4, .sw.r4 { fill: var(--r4); background: var(--r4); }
 rect.r5, .sw.r5 { fill: var(--r5); background: var(--r5); }
 rect.empty, .sw.empty { fill: var(--cell-empty); background: var(--cell-empty); }
-.gridlabel { font-size: 12px; color: var(--ink-2); margin: 4px 0; }
-.hm-area { margin: 0 auto; max-width: 100%; }
+.hm-area { max-width: 100%; }
+.hm-boxes { display: grid; justify-content: center; }
+.hbox h4 { font: 600 14px var(--font-num); margin: 0; height: 22px; line-height: 20px; }
 #v-progress .block { padding: 14px 0; }
-.head { display: flex; justify-content: space-between; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin-bottom: 8px; }
+.head { display: flex; justify-content: center; align-items: center; gap: 8px 20px; flex-wrap: wrap; margin-bottom: 8px; }
 .head h3 { margin: 0; }
 .head .legend { margin: 0; }
 .head .row { gap: 8px 14px; }
-.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin-bottom: 8px; }
 .controls .seg { margin-right: 8px; }
 .controls input[type=number] { width: 64px; }
 .controls .spaced { margin-left: 16px; }
 #hm-caption:empty { display: none; }
 .hm-area canvas, .hm-area svg { display: block; }
-.summaries { display: flex; flex-wrap: wrap; gap: 32px; }
-.summaries h4 { font-size: 13.5px; font-weight: 600; margin: 0; height: 22px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.tip { position: fixed; z-index: 20; pointer-events: none; background: var(--bg); color: var(--ink); border: 1px solid var(--line-2); border-radius: 6px; padding: 8px 10px; font-size: 12.5px; line-height: 1.45; max-width: 300px; }
+.tip { text-align: left; position: fixed; z-index: 20; pointer-events: none; background: var(--bg); color: var(--ink); border: 1px solid var(--line-2); border-radius: 6px; padding: 8px 10px; font-size: 12.5px; line-height: 1.45; max-width: 300px; }
 .tip b { font-family: var(--font-num); font-weight: 600; }
 
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--sel-bg); color: var(--sel-ink); padding: 9px 16px; border-radius: 6px; font-size: 13.5px; z-index: 30; max-width: 90vw; }
