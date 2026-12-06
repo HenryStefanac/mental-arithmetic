@@ -1,13 +1,13 @@
 import {
   OPS, OP_SYMBOL, OP_NAME, ZETAMAC, defaultSettings, isZetamacDefault, nextProblem, answerOf,
   problemText, newTracker, track, finishTracker, maxForDigits, fromPair,
-} from './gen.js';
+} from './gen.js?v=6b14a849';
 import {
   flatten, weigher, rater, focusFilter, summaries, streaks,
   gameSummary, rangeOf, dateKey,
-} from './stats.js';
-import * as store from './store.js';
-import { calendar, problemGrid, summaryGrid, lineChart, legend, esc } from './charts.js';
+} from './stats.js?v=6b14a849';
+import * as store from './store.js?v=6b14a849';
+import { calendar, problemGrid, summaryGrid, lineChart, legend, esc } from './charts.js?v=6b14a849';
 
 const $ = sel => document.querySelector(sel);
 const $$ = sel => [...document.querySelectorAll(sel)];
@@ -355,7 +355,6 @@ function renderProgress() {
   renderScores();
   renderHeatmaps();
   renderSpeed();
-  renderTable();
   renderDataStatus();
 }
 
@@ -471,10 +470,17 @@ function renderHeatmaps() {
   const gridHost = $('#hm-grid'), sumHost = $('#hm-sum');
   gridHost.hidden = v.grid !== 'exact';
   sumHost.hidden = v.grid !== 'digits';
+  // Both views share one fixed, centered footprint.
+  const area = $('#hm-area');
+  area.style.width = '';
+  const boxW = Math.min(area.clientWidth || 880, 880);
+  const boxH = Math.round(Math.max(260, Math.min(500, boxW * 0.56)));
+  area.style.width = boxW + 'px';
+  const GAP = 32, TITLE = 22;
 
   if (!model.hasData) {
     $('#hm-caption').textContent = `No ${OP_NAME[o].toLowerCase()} yet.`;
-    gridHost.innerHTML = ''; sumHost.innerHTML = ''; $('#hm-weak').innerHTML = '';
+    gridHost.innerHTML = ''; sumHost.innerHTML = '';
     return;
   }
 
@@ -497,28 +503,21 @@ function renderHeatmaps() {
           const r = rate(x, y);
           return { rating: r, html: cellHtml(o, x, y, c, r) };
         },
+        width: boxW, height: boxH,
       });
     }
   } else {
     $('#hm-caption').textContent = '';
     const sums = summaries(atts, o, metric, wf);
     sumHost.innerHTML = sums.map((_, i) => `<div><h4></h4><div class="sg" data-i="${i}"></div></div>`).join('');
+    const twoUp = boxW >= 560;
+    const size = { width: twoUp ? Math.floor((boxW - GAP) / 2) : boxW, height: boxH - TITLE };
     sums.forEach((sg, i) => {
       sumHost.querySelectorAll('h4')[i].textContent = sg.title;
       summaryGrid(sumHost.querySelector(`.sg[data-i="${i}"]`), sg, (r, c, e) =>
-        `<b>${esc(sg.rowsLabel)} ${esc(r)}, ${esc(sg.colsLabel)} ${esc(c)}</b><br>${e.n} attempt${e.n > 1 ? 's' : ''}<br>Typical time ${fmtSec(Math.exp(e.tS / e.tW))}<br>Wrong entries ${(e.wC / e.tW).toFixed(2)} per attempt<br>Rating ${sg.rating(e)} of 5`);
+        `<b>${esc(sg.rowsLabel)} ${esc(r)}, ${esc(sg.colsLabel)} ${esc(c)}</b><br>${e.n} attempt${e.n > 1 ? 's' : ''}<br>Typical time ${fmtSec(Math.exp(e.tS / e.tW))}<br>Wrong entries ${(e.wC / e.tW).toFixed(2)} per attempt<br>Rating ${sg.rating(e)} of 5`, size);
     });
   }
-
-  // Weakest problems you have actually attempted.
-  const weak = [...model.own.values()]
-    .map(c => ({ c, v: model.value(c.x, c.y), r: rate(c.x, c.y) }))
-    .sort((a, b) => b.v - a.v).slice(0, 12);
-  $('#hm-weak').innerHTML = weak.length ? table(['Problem', 'Attempts', 'Typical time', 'Wrong / attempt', 'Typed', 'Rating'], weak.map(({ c, r }) => {
-    const p = fromPair(o, c.x, c.y);
-    const typed = [...c.wrongs.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([val, n]) => esc(val) + (n > 1 ? ` ×${n}` : '')).join(', ');
-    return [esc(sym(problemText(p))) + ' = ' + esc(answerOf(p)), String(c.n), fmtSec(Math.exp(c.tS / c.tW)), (c.wC / c.tW).toFixed(2), typed || '—', r != null ? `${r} of 5` : '—'];
-  }), [0, 1, 2, 3, 4]) : '';
 }
 
 function wireHeatmaps() {
@@ -549,35 +548,6 @@ function renderSpeed() {
   }
   pts.forEach((p, i) => { p.x = i; });
   lineChart($('#sp-chart'), { series: [{ cls: 'app', points: pts, line: true, dots: true }], xCount: pts.length, yFmt: v => v.toFixed(1) + 's', empty: 'No solved problems yet.' });
-}
-
-// --- by difficulty table ------------------------------------------------------
-function renderTable() {
-  const groups = new Map();
-  for (const a of attempts) {
-    const k = `${a.o}|${String(a.a).length}|${String(a.b).length}`;
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push(a);
-  }
-  const rows = [...groups.entries()].map(([k, list]) => {
-    const [o, dx, dy] = k.split('|');
-    const solved = list.filter(a => a.s);
-    const avg = l => l.length ? l.reduce((s, a) => s + a.t, 0) / l.length / 1000 : null;
-    const half = Math.floor(solved.length / 2);
-    const early = avg(solved.slice(0, half)), late = avg(solved.slice(half));
-    const delta = early && late != null && half ? (late - early) / early * 100 : null;
-    const recent = solved.length ? avg(solved.slice(-Math.max(1, Math.ceil(solved.length * 0.3)))) : null;
-    const best = solved.length ? Math.min(...solved.map(a => a.t)) / 1000 : null;
-    const first = list.filter(a => a.s && a.w === 0).length / list.length;
-    const label = `${dx}-digit ${OP_SYMBOL[o]} ${dy}-digit`;
-    return { o, label, n: list.length, best, recent, first, delta, sort: OPS.indexOf(o) * 100 + Number(dx) * 10 + Number(dy) };
-  }).sort((a, b) => a.sort - b.sort);
-  if (!rows.length) { $('#p-table').innerHTML = '<p class="empty">No problems recorded yet.</p>'; return; }
-  $('#p-table').innerHTML = table(['Problems', 'Done', 'Best', 'Recent avg', 'First try', 'Trend'], rows.map(r => {
-    const cls = r.delta == null ? '' : r.delta < -3 ? 'good' : r.delta > 3 ? 'badc' : '';
-    const dTxt = r.delta == null ? '—' : (r.delta > 0 ? '+' : '') + r.delta.toFixed(0) + '%';
-    return [esc(r.label), r.n.toLocaleString(), fmtSec(r.best), fmtSec(r.recent), Math.round(r.first * 100) + '%', `<span class="${cls}">${dTxt}</span>`];
-  }), [1, 2, 3, 4, 5]);
 }
 
 // ---------------------------------------------------------------------------

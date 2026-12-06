@@ -75,7 +75,7 @@ try {
   ok($('#p-cal svg rect'), 'activity calendar drawn');
   ok($('#p-stats').textContent.includes('Games'), 'summary tiles drawn');
   ok($('#hm-grid canvas'), 'exact multiplication heatmap drawn');
-  ok($('#hm-weak table'), 'weakest problems table drawn');
+  ok(!$('#hm-weak') && !$('#p-table'), 'no weakest / by-difficulty tables');
   d.querySelector('#hm-view button[data-v="digits"]').click();
   await sleep(50);
   ok($('#hm-sum svg'), 'digit-step summaries drawn');
@@ -83,7 +83,6 @@ try {
   d.querySelector('#hm-mist button[data-v="count"]').click();
   await sleep(50);
   ok(!$('#hm-est') && !$('#hm-legend').textContent.includes('estimated'), 'no estimate controls or legend');
-  ok($('#p-table table'), 'by-difficulty table drawn');
 
   // Userscript hand-off: a fake Zetamac game arrives by postMessage.
   const acks = [];

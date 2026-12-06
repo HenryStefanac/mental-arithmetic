@@ -7,8 +7,8 @@
 <meta name="description" content="Timed arithmetic practice with per-problem speed and mistake heatmaps.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/style.css">
-<script type="module" src="js/main.js"></script>
+<link rel="stylesheet" href="css/style.css?v=6b14a849">
+<script type="module" src="js/main.js?v=6b14a849"></script>
 </head>
 <body>
 <header class="top">
@@ -169,10 +169,10 @@
       </div>
       <div class="legend" id="hm-legend">Worst <i class="sw r1"></i><i class="sw r2"></i><i class="sw r3"></i><i class="sw r4"></i><i class="sw r5"></i> Best</div>
       <p class="note" id="hm-caption"></p>
-      <div class="scrollx" id="hm-grid"></div>
-      <div class="summaries" id="hm-sum"></div>
-      <h3 class="sub">Weakest problems</h3>
-      <div id="hm-weak"></div>
+      <div class="hm-area" id="hm-area">
+        <div id="hm-grid"></div>
+        <div class="summaries" id="hm-sum"></div>
+      </div>
     </div>
 
     <div class="block pair">
@@ -191,11 +191,6 @@
         </div>
         <div id="sp-chart"></div>
       </div>
-    </div>
-
-    <div class="block">
-      <h3>By difficulty</h3>
-      <div id="p-table"></div>
     </div>
 
     <div class="block">

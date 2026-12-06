@@ -10,12 +10,10 @@ Live site: https://henrystefanac.github.io/mental-arithmetic/
 - **Answers.** As on Zetamac, a correct answer moves on as soon as it's typed. There is no skip. Any backspace records what was in the box as a wrong entry (holding backspace counts once). When time runs out, the current problem is unsolved, anything typed counts as wrong, and the time spent counts.
 - **Focus.** Practice problems rated at or below a level (1 = your worst 20% within that operation, 5 = your best 20%) on the speed heatmap, the mistakes heatmap, or either. Problems you haven't done yet always qualify.
 - **Progress.**
+  - Zetamac average (following the heatmap window and weighting), totals and streaks.
   - Activity calendar.
-  - Scores over time for each timed setting, colored by where the game was played.
   - Problem heatmaps.
-  - Weakest problems, with the wrong values you typed.
-  - Speed over time.
-  - A by-difficulty table.
+  - Scores over time for each timed setting, colored by where the game was played, and seconds per problem.
 - **Sync.** Signed in with Google, your games are stored in your account and appear on any computer. Without signing in, everything stays in that browser.
 
 ### How the heatmaps work
@@ -56,6 +54,10 @@ python -m http.server 8000
 
 Then open http://localhost:8000. Sign-in only works on the domains authorized in Firebase. Add `localhost` there to test sign-in locally.
 
+## Deploying a change
+
+Before committing a change to `css/` or `js/`, run `python tools/bump_version.py`. It stamps a new `?v=` on the file links so browsers load the new files instead of cached ones.
+
 ## Tests
 
 ```
@@ -77,3 +79,4 @@ This runs `tests/unit.html` (generation, the wrong-entry rule, weighting, rating
 | `js/config.js` | Firebase config (null until set up) |
 | `userscript/zetamac-logger.user.js` | Tampermonkey script that records Zetamac games |
 | `firestore.rules` | Database security rules |
+| `tools/bump_version.py` | Cache-busting version stamp for deploys |

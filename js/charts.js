@@ -1,5 +1,5 @@
 // Charts: activity calendar, problem grids, line charts, tooltip.
-import { dateKey, dayDiff } from './stats.js';
+import { dateKey, dayDiff } from './stats.js?v=6b14a849';
 
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -73,15 +73,13 @@ export function ratingColors() {
 }
 
 // Exact problem grid on a canvas. getCell(x, y) -> null | { rating, html }
-export function problemGrid(host, { rows, cols, rowLabel, colLabel, getCell }) {
+export function problemGrid(host, { rows, cols, rowLabel, colLabel, getCell, width, height }) {
   const colors = ratingColors();
-  const avail = Math.max(300, host.clientWidth - 60);
-  const stepX = Math.max(5, Math.min(18, Math.floor(avail / cols.length)));
-  // With few rows (e.g. multipliers 2-12) make rows taller so they're easy to read.
-  const stepY = rows.length <= 30 ? Math.max(stepX, Math.min(18, Math.floor(240 / rows.length))) : stepX;
-  const cellW = stepX > 7 ? stepX - 1 : stepX, cellH = stepY > 7 ? stepY - 1 : stepY;
-  const left = 36, top = 22, right = 18;
-  const W = left + cols.length * stepX + right, H = top + rows.length * stepY;
+  const left = 36, top = 22, right = 8;
+  const pw = width - left - right, ph = height;
+  const stepX = pw / cols.length, stepY = ph / rows.length;
+  const gapX = stepX > 7 ? 1 : 0, gapY = stepY > 7 ? 1 : 0;
+  const W = width, H = top + ph;
   const dpr = window.devicePixelRatio || 1;
   host.innerHTML = `<div class="gridlabel">${esc(colLabel)} &rarr;</div><canvas></canvas><div class="gridlabel">&uarr; ${esc(rowLabel)}</div>`;
   const cv = host.querySelector('canvas');
@@ -91,18 +89,20 @@ export function problemGrid(host, { rows, cols, rowLabel, colLabel, getCell }) {
   ctx.font = `10px ${css('--font-num') || 'monospace'}`;
   ctx.fillStyle = css('--ink-2');
   ctx.textBaseline = 'middle';
-  const every = n => n > 40 ? 10 : n > 15 ? 5 : 1;
-  const ce = every(cols.length), re = every(rows.length);
+  const every = (n, step) => step >= 22 ? 1 : n > 40 ? 10 : n > 15 ? 5 : step >= 12 ? 1 : 2;
+  const ce = every(cols.length, stepX), re = every(rows.length, stepY);
+  const xAt = j => Math.round(left + j * stepX), yAt = i => Math.round(top + i * stepY);
   ctx.textAlign = 'center';
-  cols.forEach((v, j) => { if (j === 0 || Number(v) % ce === 0) ctx.fillText(String(v), left + j * stepX + cellW / 2, 10); });
+  cols.forEach((v, j) => { if (j === 0 || Number(v) % ce === 0) ctx.fillText(String(v), left + (j + 0.5) * stepX, 10); });
   ctx.textAlign = 'right';
-  rows.forEach((v, i) => { if (i === 0 || Number(v) % re === 0) ctx.fillText(String(v), left - 6, top + i * stepY + cellH / 2); });
+  rows.forEach((v, i) => { if (i === 0 || Number(v) % re === 0) ctx.fillText(String(v), left - 6, top + (i + 0.5) * stepY); });
   const cells = rows.map(x => cols.map(y => getCell(x, y)));
   for (let i = 0; i < rows.length; i++) {
     for (let j = 0; j < cols.length; j++) {
       const c = cells[i][j];
       ctx.fillStyle = c ? colors[c.rating] : colors.empty;
-      ctx.fillRect(left + j * stepX, top + i * stepY, cellW, cellH);
+      const x0 = xAt(j), y0 = yAt(i);
+      ctx.fillRect(x0, y0, xAt(j + 1) - x0 - gapX, yAt(i + 1) - y0 - gapY);
     }
   }
   cv.addEventListener('pointermove', e => {
@@ -115,18 +115,19 @@ export function problemGrid(host, { rows, cols, rowLabel, colLabel, getCell }) {
   cv.addEventListener('pointerleave', hideTip);
 }
 
-// Small summary grid (10x10 or rows x 10) as SVG.
-export function summaryGrid(host, s, html) {
-  const step = 24, cell = 22, left = 30, top = 18;
-  const W = left + s.cols.length * step, H = top + s.rows.length * step;
+// Digit-step grid as SVG, stretched to a fixed width and plot height.
+export function summaryGrid(host, s, html, { width, height }) {
+  const left = 36, top = 22, right = 8;
+  const stepX = (width - left - right) / s.cols.length, stepY = height / s.rows.length;
+  const W = width, H = top + height;
   let g = '';
-  s.cols.forEach((c, j) => { g += `<text x="${left + j * step + cell / 2}" y="11" class="ax" text-anchor="middle">${c}</text>`; });
+  s.cols.forEach((c, j) => { g += `<text x="${(left + (j + 0.5) * stepX).toFixed(1)}" y="13" class="ax" text-anchor="middle">${c}</text>`; });
   s.rows.forEach((r, i) => {
-    g += `<text x="${left - 6}" y="${top + i * step + cell / 2 + 3.5}" class="ax" text-anchor="end">${r}</text>`;
+    g += `<text x="${left - 6}" y="${(top + (i + 0.5) * stepY + 3.5).toFixed(1)}" class="ax" text-anchor="end">${r}</text>`;
     s.cols.forEach((c, j) => {
       const e = s.cells.get(r + '|' + c);
       const cls = e ? 'r' + s.rating(e) : 'empty';
-      g += `<rect x="${left + j * step}" y="${top + i * step}" width="${cell}" height="${cell}" rx="2" class="${cls}" data-tip="${r}|${c}"/>`;
+      g += `<rect x="${(left + j * stepX).toFixed(1)}" y="${(top + i * stepY).toFixed(1)}" width="${(stepX - 2).toFixed(1)}" height="${(stepY - 2).toFixed(1)}" rx="2" class="${cls}" data-tip="${r}|${c}"/>`;
     });
   });
   host.innerHTML = `<div class="gridlabel">${esc(s.colsLabel)} &rarr;</div><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg><div class="gridlabel">&uarr; ${esc(s.rowsLabel)}</div>`;
