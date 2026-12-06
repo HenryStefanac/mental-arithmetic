@@ -1,13 +1,13 @@
 import {
   OPS, OP_SYMBOL, OP_NAME, ZETAMAC, defaultSettings, isZetamacDefault, nextProblem, answerOf,
   problemText, newTracker, track, finishTracker, maxForDigits, fromPair,
-} from './gen.js?v=6b14ac57';
+} from './gen.js?v=6b14acf8';
 import {
   flatten, weigher, rater, focusFilter, summaries, streaks,
   gameSummary, rangeOf, dateKey,
-} from './stats.js?v=6b14ac57';
-import * as store from './store.js?v=6b14ac57';
-import { calendar, problemGrid, summaryGrid, lineChart, legend, esc } from './charts.js?v=6b14ac57';
+} from './stats.js?v=6b14acf8';
+import * as store from './store.js?v=6b14acf8';
+import { calendar, problemGrid, summaryGrid, lineChart, legend, esc } from './charts.js?v=6b14acf8';
 
 const $ = sel => document.querySelector(sel);
 const $$ = sel => [...document.querySelectorAll(sel)];
@@ -18,7 +18,7 @@ function defaultPrefs() {
   return {
     v: 1, updatedAt: 0,
     settings: defaultSettings(),
-    view: { op: '*', metric: 'speed', mistakes: 'rate', grid: 'exact', scoreCfg: '', speedOp: 'all' },
+    view: { metric: 'speed', mistakes: 'rate', grid: 'exact', hmDigits: 1, scoreCfg: '', speedOp: 'all' },
     weighting: { windowOn: false, days: 30, ewa: false, half: 7 },
   };
 }
@@ -483,6 +483,14 @@ function drawHeatmaps() {
   const metric = v.metric === 'speed' ? 'speed' : v.mistakes;
   const wf = weigher(weighting());
   const s = prefs.settings;
+  // Digit cap for the every-problem grids: options up to the largest number in the ranges.
+  const maxDigits = Math.max(1, ...OPS.map(o => String(rangeOf(o, s).x1).length), ...OPS.map(o => String(rangeOf(o, s).y1).length));
+  const sel = $('#hm-digits');
+  const want = Math.min(maxDigits, Math.max(1, Number(v.hmDigits) || 1));
+  if (sel.options.length !== maxDigits) sel.innerHTML = Array.from({ length: maxDigits }, (_, i) => `<option value="${i + 1}">${i + 1} digit${i ? 's' : ''}</option>`).join('');
+  sel.value = String(want);
+  sel.style.visibility = v.grid === 'exact' ? 'visible' : 'hidden';
+  const cap = maxForDigits(want);
 
   const GAP = 24;
   const host = $('#hm-boxes');
@@ -500,9 +508,11 @@ function drawHeatmaps() {
       boxes.push({ title: OP_SYMBOL[o], draw: el => {
         const { model, rate } = rater(attempts, o, metric, wf);
         const r = rangeOf(o, s);
+        r.x1 = Math.min(r.x1, cap); r.y1 = Math.min(r.y1, cap);
         const nx = r.x1 - r.x0 + 1, ny = r.y1 - r.y0 + 1;
+        if (nx < 1 || ny < 1) { el.innerHTML = `<p class="empty" style="height:${P + 28}px"></p>`; return; }
         if (nx > 2 * P || ny > 2 * P) {
-          el.innerHTML = `<p class="empty" style="height:${P + 22}px">Range too large. Use Digit steps.</p>`;
+          el.innerHTML = `<p class="empty" style="height:${P + 28}px">Range too large. Use Digit steps.</p>`;
           return;
         }
         const rows = [], cols = [];
@@ -534,7 +544,8 @@ function drawHeatmaps() {
 
 function wireHeatmaps() {
   const seg = (id, key) => $$(id + ' button').forEach(b => b.addEventListener('click', () => { prefs.view[key] = b.dataset.v; savePrefs(); renderHeatmaps(); }));
-  seg('#hm-metric', 'metric'); seg('#hm-view', 'grid');
+  seg('#hm-metric', 'metric');
+  $('#hm-digits').addEventListener('change', () => { prefs.view.hmDigits = Number($('#hm-digits').value); savePrefs(); renderHeatmaps(); }); seg('#hm-view', 'grid');
   $$('#hm-mist button').forEach(b => b.addEventListener('click', () => { prefs.view.mistakes = b.dataset.v; savePrefs(); renderHeatmaps(); updateFocusHint(); }));
   const wchange = () => { savePrefs(); renderSummary(); renderHeatmaps(); updateFocusHint(); };
   $$('#w-window button').forEach(b => b.addEventListener('click', () => { prefs.weighting.windowOn = b.dataset.v === 'days'; wchange(); }));

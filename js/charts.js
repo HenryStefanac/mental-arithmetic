@@ -1,5 +1,5 @@
 // Charts: activity calendar, problem grids, line charts, tooltip.
-import { dateKey, dayDiff } from './stats.js?v=6b14ac57';
+import { dateKey, dayDiff } from './stats.js?v=6b14acf8';
 
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -92,10 +92,10 @@ export function problemGrid(host, { rows, cols, getCell, width, height }) {
   const xAt = j => Math.round(left + j * stepX), yAt = i => Math.round(top + i * stepY);
   // Label every k-th value, with k chosen so labels don't collide.
   const every = (step, gap) => [1, 2, 5, 10, 20, 25, 50, 100, 200, 500].find(k => k * step >= gap) || 1000;
-  const ce = every(stepX, 22), re = every(stepY, 12);
+  const ce = every(stepX, 18), re = every(stepY, 12);
   const show = (v, i, k, step, gap) => Number(v) % k === 0 || (i === 0 && (k - (Number(v) % k)) * step >= gap);
   ctx.textAlign = 'center';
-  cols.forEach((v, j) => { if (show(v, j, ce, stepX, 22)) ctx.fillText(String(v), left + (j + 0.5) * stepX, 10); });
+  cols.forEach((v, j) => { if (show(v, j, ce, stepX, 18)) ctx.fillText(String(v), left + (j + 0.5) * stepX, 10); });
   ctx.textAlign = 'right';
   rows.forEach((v, i) => { if (show(v, i, re, stepY, 12)) ctx.fillText(String(v), left - 6, top + (i + 0.5) * stepY); });
   const cells = rows.map(x => cols.map(y => getCell(x, y)));

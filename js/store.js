@@ -1,7 +1,7 @@
 // Storage: games are kept in this browser's IndexedDB first (works offline),
 // then uploaded to Firestore when signed in. Games from other devices are
 // downloaded incrementally (only documents newer than the last sync).
-import { firebaseConfig } from './config.js?v=6b14ac57';
+import { firebaseConfig } from './config.js?v=6b14acf8';
 
 const FIREBASE = 'https://www.gstatic.com/firebasejs/12.6.0';
 export const LOCAL = 'local';

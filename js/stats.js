@@ -1,6 +1,6 @@
 // Statistics: flattening games into attempts, time weighting, per-problem
 // results, 1-5 ratings, focus pools and the digit-step summaries.
-import { pairOf, fromPair, OPS } from './gen.js?v=6b14ac57';
+import { pairOf, fromPair, OPS } from './gen.js?v=6b14acf8';
 
 const DAY = 86400000;
 
