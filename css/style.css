@@ -50,9 +50,6 @@ main { max-width: 980px; margin: 0 auto; padding: 0 20px 64px; text-align: cente
 main.wide { padding-bottom: 8px; }
 .block { padding: 20px 0; border-top: 1px solid var(--line); }
 .block.first { border-top: 0; }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
-.pair > div { min-width: 0; }
-@media (max-width: 760px) { .pair { grid-template-columns: 1fr; } }
 h2 { font-size: 20px; font-weight: 600; margin: 0; }
 h3 { font-size: 15px; font-weight: 600; margin: 0 0 10px; }
 h3.sub { margin-top: 24px; }

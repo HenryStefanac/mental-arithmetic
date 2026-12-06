@@ -13,7 +13,7 @@ Live site: https://henrystefanac.github.io/mental-arithmetic/
   - Zetamac average (following the heatmap window and weighting), totals and streaks.
   - Activity calendar.
   - Problem heatmaps.
-  - Scores over time for each timed setting, colored by where the game was played, and seconds per problem.
+  - Zetamac scores: every timed game on Zetamac default settings (site or trainer), with a 10-game average.
 - **Sync.** Signed in with Google, your games are stored in your account and appear on any computer. Without signing in, everything stays in that browser.
 
 ### How the heatmaps work

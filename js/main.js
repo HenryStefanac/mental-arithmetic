@@ -1,13 +1,13 @@
 import {
   OPS, OP_SYMBOL, OP_NAME, ZETAMAC, defaultSettings, isZetamacDefault, nextProblem, answerOf,
   problemText, newTracker, track, finishTracker, maxForDigits, fromPair,
-} from './gen.js?v=6b14acf8';
+} from './gen.js?v=6b14ad5b';
 import {
   flatten, weigher, rater, focusFilter, summaries, streaks,
   gameSummary, rangeOf, dateKey,
-} from './stats.js?v=6b14acf8';
-import * as store from './store.js?v=6b14acf8';
-import { calendar, problemGrid, summaryGrid, lineChart, legend, esc } from './charts.js?v=6b14acf8';
+} from './stats.js?v=6b14ad5b';
+import * as store from './store.js?v=6b14ad5b';
+import { calendar, problemGrid, summaryGrid, lineChart, esc } from './charts.js?v=6b14ad5b';
 
 const $ = sel => document.querySelector(sel);
 const $$ = sel => [...document.querySelectorAll(sel)];
@@ -18,7 +18,7 @@ function defaultPrefs() {
   return {
     v: 1, updatedAt: 0,
     settings: defaultSettings(),
-    view: { metric: 'speed', mistakes: 'rate', grid: 'exact', hmDigits: 1, scoreCfg: '', speedOp: 'all' },
+    view: { metric: 'speed', mistakes: 'rate', grid: 'exact', hmDigits: 1 },
     weighting: { windowOn: false, days: 30, ewa: false, half: 7 },
   };
 }
@@ -355,7 +355,6 @@ function renderProgress() {
   calendar($('#p-cal'), attempts.reduce((m, a) => { m[a.date] = (m[a.date] || 0) + 1; return m; }, {}));
   renderScores();
   renderHeatmaps(false);
-  renderSpeed();
   renderDataStatus();
   fitHeatmaps();
 }
@@ -383,49 +382,22 @@ function renderSummary() {
 }
 
 // --- scores ---------------------------------------------------------------
-function cfgKey(s) {
-  return JSON.stringify([[...s.ops].sort(), s.add, s.mul, s.duration]);
-}
-function cfgLabel(s) {
-  if (isZetamacDefault(s)) return 'Zetamac defaults · 120 s';
-  const parts = [s.ops.map(o => OP_SYMBOL[o]).join(' ')];
-  if (s.ops.includes('+') || s.ops.includes('-')) parts.push(`+ ${s.add[0]}–${s.add[1]} / ${s.add[2]}–${s.add[3]}`);
-  if (s.ops.includes('*') || s.ops.includes('/')) parts.push(`× ${s.mul[0]}–${s.mul[1]} / ${s.mul[2]}–${s.mul[3]}`);
-  parts.push(`${s.duration} s`);
-  return parts.join(' · ');
-}
+// Zetamac-default timed games (from either source), with a 10-game average.
 function renderScores() {
-  const timed = games.filter(g => g.mode === 'timed' && !g.aborted && g.settings && (!g.settings.focus || g.settings.focus.kind === 'off'));
-  const groups = new Map();
-  for (const g of timed) {
-    const k = cfgKey(g.settings);
-    if (!groups.has(k)) groups.set(k, { label: cfgLabel(g.settings), zd: isZetamacDefault(g.settings), games: [] });
-    groups.get(k).games.push(g);
-  }
-  const zdKey = cfgKey({ ...ZETAMAC });
-  if (!groups.has(zdKey)) groups.set(zdKey, { label: 'Zetamac defaults · 120 s', zd: true, games: [] });
-  const keys = [...groups.keys()].sort((a, b) => (groups.get(b).zd - groups.get(a).zd) || groups.get(b).games.length - groups.get(a).games.length);
-  const sel = $('#sc-cfg');
-  if (!groups.has(prefs.view.scoreCfg)) prefs.view.scoreCfg = zdKey;
-  sel.innerHTML = keys.map(k => `<option value="${esc(k)}">${esc(groups.get(k).label)} (${groups.get(k).games.length})</option>`).join('');
-  sel.value = prefs.view.scoreCfg;
-  const list = groups.get(prefs.view.scoreCfg).games.slice().sort((a, b) => a.start - b.start);
-  const pt = (g, i) => ({
+  const list = games.filter(g => g.mode === 'timed' && !g.aborted && isZetamacDefault(g.settings) && typeof g.score === 'number')
+    .sort((a, b) => a.start - b.start);
+  const pts = list.map((g, i) => ({
     x: i, y: g.score,
     html: `<b>Score ${g.score}</b><br>${esc(new Date(g.start).toLocaleString())}<br>${g.source === 'zetamac' ? 'Zetamac site' : 'This trainer'}`,
-  });
-  const pts = list.map(pt);
+  }));
   const roll = pts.map((p, i) => {
     const w = pts.slice(Math.max(0, i - 9), i + 1);
     return { x: p.x, y: w.reduce((s, q) => s + q.y, 0) / w.length };
   });
-  const series = [
-    { cls: 'ink', points: roll, line: pts.length > 2, dots: false },
-    { cls: 'app', points: pts.filter((p, i) => (list[i].source || 'app') === 'app'), dots: true },
-    { cls: 'zm', points: pts.filter((p, i) => list[i].source === 'zetamac'), dots: true },
-  ];
-  lineChart($('#sc-chart'), { height: 170, series, xCount: pts.length, yFmt: v => String(Math.round(v)), empty: 'No finished timed games with these settings yet.' });
-  $('#sc-legend').innerHTML = pts.length ? legend([['app', 'This trainer'], ['zm', 'Zetamac site'], ['ink', 'Average of last 10 games']]) : '';
+  lineChart($('#sc-chart'), {
+    height: 170, xCount: pts.length, yFmt: v => String(Math.round(v)), empty: 'No Zetamac games yet.',
+    series: [{ cls: 'ink', points: roll, line: pts.length > 2, dots: false }, { cls: 'zm', points: pts, dots: true }],
+  });
 }
 
 // --- heatmaps -------------------------------------------------------------
@@ -552,25 +524,8 @@ function wireHeatmaps() {
   $$('#w-ewa button').forEach(b => b.addEventListener('click', () => { prefs.weighting.ewa = b.dataset.v === 'on'; wchange(); }));
   $('#w-days').addEventListener('change', () => { const n = Number($('#w-days').value); if (n >= 1) { prefs.weighting.days = Math.round(n); wchange(); } });
   $('#w-half').addEventListener('change', () => { const n = Number($('#w-half').value); if (n >= 0.25) { prefs.weighting.half = n; wchange(); } });
-  $('#sc-cfg').addEventListener('change', () => { prefs.view.scoreCfg = $('#sc-cfg').value; savePrefs(); renderScores(); });
-  $('#sp-op').addEventListener('change', () => { prefs.view.speedOp = $('#sp-op').value; savePrefs(); renderSpeed(); });
   let rt = null;
   window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (!$('#v-progress').hidden) renderProgress(); }, 200); });
-}
-
-// --- speed over time --------------------------------------------------------
-function renderSpeed() {
-  const op = prefs.view.speedOp;
-  $('#sp-op').value = op;
-  const pts = [];
-  for (const g of games) {
-    const qs = (g.p || []).filter(q => q.s && (op === 'all' || q.o === op));
-    if (!qs.length) continue;
-    const avg = qs.reduce((s, q) => s + q.t, 0) / qs.length / 1000;
-    pts.push({ y: avg, html: `<b>${fmtSec(avg)}</b> per problem<br>${qs.length} solved<br>${esc(new Date(g.start).toLocaleString())}<br>${g.source === 'zetamac' ? 'Zetamac site' : 'This trainer'}` });
-  }
-  pts.forEach((p, i) => { p.x = i; });
-  lineChart($('#sp-chart'), { height: 170, series: [{ cls: 'app', points: pts, line: true, dots: true }], xCount: pts.length, yFmt: v => v.toFixed(1) + 's', empty: 'No solved problems yet.' });
 }
 
 // ---------------------------------------------------------------------------

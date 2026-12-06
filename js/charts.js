@@ -1,5 +1,5 @@
 // Charts: activity calendar, problem grids, line charts, tooltip.
-import { dateKey, dayDiff } from './stats.js?v=6b14acf8';
+import { dateKey, dayDiff } from './stats.js?v=6b14ad5b';
 
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

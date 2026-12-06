@@ -95,11 +95,11 @@ try {
   ok(acks.includes('ztest1'), 'app acknowledges delivered Zetamac game');
   await sleep(100);
   ok($('#logger-status').textContent.includes('installed'), 'logger shown as installed');
-  ok([...$('#sc-cfg').options].some(o => o.textContent.startsWith('Zetamac defaults') && o.textContent.includes('(1)')), 'Zetamac game appears in score chart options');
+  ok(d.querySelectorAll('#sc-chart circle.dot').length === 1, 'Zetamac game appears in the score chart');
   // Delivering the same game again doesn't duplicate it.
   w.postMessage({ source: 'ma-userscript', type: 'games', version: '1.0.0', games: [zg] }, w.location.origin);
   await sleep(300);
-  ok([...$('#sc-cfg').options].some(o => o.textContent.includes('(1)')), 'duplicate delivery ignored');
+  ok(d.querySelectorAll('#sc-chart circle.dot').length === 1, 'duplicate delivery ignored');
 
   // Count mode with focus on.
   d.querySelector('nav button[data-nav="practice"]').click();
