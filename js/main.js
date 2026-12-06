@@ -363,7 +363,15 @@ function renderSummary() {
   const days = [...new Set(attempts.map(a => a.date))].sort();
   const { current, longest } = streaks(days);
   const totalMs = attempts.reduce((s, a) => s + a.t, 0);
+  const wf = weigher(weighting());
+  let zW = 0, zS = 0;
+  for (const g of games) {
+    if (g.aborted || g.mode !== 'timed' || !isZetamacDefault(g.settings) || typeof g.score !== 'number') continue;
+    const w = wf(g.start);
+    zW += w; zS += w * g.score;
+  }
   $('#p-stats').innerHTML = statTiles([
+    ['Zetamac average', zW > 0 ? (zS / zW).toFixed(1) : '—'],
     ['Problems', attempts.length.toLocaleString()],
     ['Games', games.length.toLocaleString()],
     ['Time practiced', fmtDur(totalMs)],
@@ -517,7 +525,7 @@ function wireHeatmaps() {
   const seg = (id, key) => $$(id + ' button').forEach(b => b.addEventListener('click', () => { prefs.view[key] = b.dataset.v; savePrefs(); renderHeatmaps(); }));
   seg('#hm-op', 'op'); seg('#hm-metric', 'metric'); seg('#hm-view', 'grid');
   $$('#hm-mist button').forEach(b => b.addEventListener('click', () => { prefs.view.mistakes = b.dataset.v; savePrefs(); renderHeatmaps(); updateFocusHint(); }));
-  const wchange = () => { savePrefs(); renderHeatmaps(); updateFocusHint(); };
+  const wchange = () => { savePrefs(); renderSummary(); renderHeatmaps(); updateFocusHint(); };
   $$('#w-window button').forEach(b => b.addEventListener('click', () => { prefs.weighting.windowOn = b.dataset.v === 'days'; wchange(); }));
   $$('#w-ewa button').forEach(b => b.addEventListener('click', () => { prefs.weighting.ewa = b.dataset.v === 'on'; wchange(); }));
   $('#w-days').addEventListener('change', () => { const n = Number($('#w-days').value); if (n >= 1) { prefs.weighting.days = Math.round(n); wchange(); } });

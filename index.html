@@ -154,15 +154,6 @@
     </div>
 
     <div class="block">
-      <h3>Timed game scores</h3>
-      <div class="filters">
-        <label>Settings <select id="sc-cfg"></select></label>
-      </div>
-      <div id="sc-chart"></div>
-      <div id="sc-legend"></div>
-    </div>
-
-    <div class="block">
       <h3>Problem heatmaps</h3>
       <div class="filters">
         <div><span class="flabel">Operation</span><div class="seg" id="hm-op"><button type="button" data-v="+">+</button><button type="button" data-v="-">&minus;</button><button type="button" data-v="*">&times;</button><button type="button" data-v="/">&divide;</button></div></div>
@@ -184,12 +175,22 @@
       <div id="hm-weak"></div>
     </div>
 
-    <div class="block">
-      <h3>Seconds per problem</h3>
-      <div class="filters">
-        <label>Operation <select id="sp-op"><option value="all">All</option><option value="+">Addition</option><option value="-">Subtraction</option><option value="*">Multiplication</option><option value="/">Division</option></select></label>
+    <div class="block pair">
+      <div>
+        <h3>Timed game scores</h3>
+        <div class="filters">
+          <label>Settings <select id="sc-cfg"></select></label>
+        </div>
+        <div id="sc-chart"></div>
+        <div id="sc-legend"></div>
       </div>
-      <div id="sp-chart"></div>
+      <div>
+        <h3>Seconds per problem</h3>
+        <div class="filters">
+          <label>Operation <select id="sp-op"><option value="all">All</option><option value="+">Addition</option><option value="-">Subtraction</option><option value="*">Multiplication</option><option value="/">Division</option></select></label>
+        </div>
+        <div id="sp-chart"></div>
+      </div>
     </div>
 
     <div class="block">
