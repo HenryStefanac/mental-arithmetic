@@ -1,13 +1,13 @@
 import {
   OPS, OP_SYMBOL, OP_NAME, ZETAMAC, defaultSettings, isZetamacDefault, nextProblem, answerOf,
   problemText, newTracker, track, finishTracker, maxForDigits, fromPair,
-} from './gen.js?v=6b14abf1';
+} from './gen.js?v=6b14ac57';
 import {
   flatten, weigher, rater, focusFilter, summaries, streaks,
   gameSummary, rangeOf, dateKey,
-} from './stats.js?v=6b14abf1';
-import * as store from './store.js?v=6b14abf1';
-import { calendar, problemGrid, summaryGrid, lineChart, legend, esc } from './charts.js?v=6b14abf1';
+} from './stats.js?v=6b14ac57';
+import * as store from './store.js?v=6b14ac57';
+import { calendar, problemGrid, summaryGrid, lineChart, legend, esc } from './charts.js?v=6b14ac57';
 
 const $ = sel => document.querySelector(sel);
 const $$ = sel => [...document.querySelectorAll(sel)];
@@ -443,14 +443,21 @@ function cellHtml(o, x, y, c, rating) {
   return h;
 }
 
-let heatP = 200;
+let heatP = 200, drawnP = 200;
 // Pick the heatmap size so the progress page fits the window without scrolling.
 function fitHeatmaps() {
   if ($('#v-progress').hidden || window.innerWidth < 900) return;
-  const extra = $('main').getBoundingClientRect().bottom + window.scrollY - window.innerHeight;
-  // Two rows of boxes: the page grows by 2 px for every 1 px of box.
-  const P = Math.round(Math.max(90, Math.min(260, heatP - extra / 2)));
-  if (Math.abs(P - heatP) > 1) { heatP = P; drawHeatmaps(); }
+  const room = () => document.documentElement.clientHeight - ($('main').getBoundingClientRect().bottom + window.scrollY);
+  for (let i = 0; i < 4; i++) {
+    const r = room();
+    if (r >= 0 && (drawnP < heatP || r < 6)) break;          // fits, and can't or needn't grow
+    // Two rows of boxes: the page grows by 2 px for every 1 px of box.
+    const P = Math.max(90, Math.min(260, Math.floor(drawnP + (r - 2) / 2)));
+    if (P === heatP && r >= 0) break;
+    heatP = P;
+    drawHeatmaps();
+    if (P === 90) break;
+  }
 }
 
 function renderHeatmaps(fit = true) {
@@ -481,6 +488,7 @@ function drawHeatmaps() {
   const host = $('#hm-boxes');
   const avail = $('#hm-area').clientWidth || 1200;
   const P = Math.max(60, Math.min(heatP, Math.floor((avail - 3 * GAP) / 4) - 44));
+  drawnP = P;
   const size = { width: P + 44, height: P };
   const digits = v.grid === 'digits';
   host.style.gridTemplateColumns = `repeat(${digits ? 4 : 2}, ${size.width}px)`;
