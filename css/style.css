@@ -113,7 +113,7 @@ input.answer { font: 500 clamp(26px, 5vw, 34px) var(--font-num); text-align: cen
 .gamefoot { text-align: center; }
 
 /* stats */
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(116px, 1fr)); gap: 10px; margin-top: 14px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(116px, 1fr)); gap: 10px; }
 .stat { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
 .stat .v { font: 500 20px var(--font-num); font-variant-numeric: tabular-nums; }
 .stat .k { font-size: 12.5px; color: var(--ink-2); }
@@ -163,6 +163,16 @@ rect.r5, .sw.r5 { fill: var(--r5); background: var(--r5); }
 rect.empty, .sw.empty { fill: var(--cell-empty); background: var(--cell-empty); }
 .gridlabel { font-size: 12px; color: var(--ink-2); margin: 4px 0; }
 .hm-area { margin: 0 auto; max-width: 100%; }
+#v-progress .block { padding: 14px 0; }
+.head { display: flex; justify-content: space-between; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin-bottom: 8px; }
+.head h3 { margin: 0; }
+.head .legend { margin: 0; }
+.head .row { gap: 8px 14px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.controls .seg { margin-right: 8px; }
+.controls input[type=number] { width: 64px; }
+.controls .spaced { margin-left: 16px; }
+#hm-caption:empty { display: none; }
 .hm-area canvas, .hm-area svg { display: block; }
 .summaries { display: flex; flex-wrap: wrap; gap: 32px; }
 .summaries h4 { font-size: 13.5px; font-weight: 600; margin: 0; height: 22px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
